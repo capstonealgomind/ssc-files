@@ -1,0 +1,1 @@
+import{a as e,c as a,J as r,i as o}from"./app-BjbHpQFp.js";const n={__name:"Card",props:{class:{type:String,default:""}},setup(l){return(s,c)=>(e(),a("div",{class:o(["sscevs-panel sscevs-surface rounded-2xl border",s.$props.class])},[r(s.$slots,"default")],2))}};export{n as _};
