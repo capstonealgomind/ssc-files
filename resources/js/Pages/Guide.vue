@@ -60,7 +60,7 @@ const voteSteps = [
     {
         step: "03",
         title: "Select one candidate for every position",
-        desc: "Start your ballot and choose exactly one candidate per position. Every position that has candidates must have a selection before you can submit.",
+        desc: "Start your ballot and choose the number of candidates shown for each position. Review your selections before submitting.",
         tip: "You cannot leave a position blank, and you cannot pick more than one candidate for the same position.",
     },
     {

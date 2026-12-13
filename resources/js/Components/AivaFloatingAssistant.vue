@@ -223,7 +223,7 @@ onUnmounted(() => {
 .aiva-root {
     position: fixed;
     right: max(1rem, env(safe-area-inset-right));
-    bottom: max(1rem, env(safe-area-inset-bottom));
+    bottom: calc(1rem + var(--guest-bottom-nav-height, env(safe-area-inset-bottom)));
     z-index: 60;
     display: flex;
     flex-direction: column;
@@ -290,7 +290,7 @@ onUnmounted(() => {
 
 .aiva-panel {
     width: min(22.5rem, calc(100vw - 2rem));
-    height: min(32rem, calc(100dvh - 6.5rem));
+    height: min(32rem, calc(100dvh - 6.5rem - var(--guest-bottom-nav-height, 0px)));
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -558,7 +558,7 @@ onUnmounted(() => {
 
     .aiva-panel {
         width: calc(100vw - 1.5rem);
-        height: min(70dvh, 30rem);
+        height: min(70dvh, 30rem, calc(100dvh - 6.5rem - var(--guest-bottom-nav-height, 0px)));
     }
 }
 </style>

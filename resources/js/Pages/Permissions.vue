@@ -95,7 +95,7 @@ function save() {
         </template>
 
         <div class="w-full space-y-4">
-            <div>
+            <div class="admin-section-heading">
                 <h2 class="text-lg font-semibold" style="color: hsl(240 10% 3.9%);">Permissions</h2>
                 <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">
                     Assign operational page access for each committee account.

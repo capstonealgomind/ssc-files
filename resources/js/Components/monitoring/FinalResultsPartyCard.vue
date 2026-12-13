@@ -21,21 +21,18 @@ const { items: pagedCandidates, meta: candidatePage, setPage: setCandidatePage }
 
 <template>
     <div
-        class="rounded-xl border overflow-hidden sscevs-panel"
-        style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
+        class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
     >
         <div
-            class="flex items-center justify-between gap-3 px-4 py-3 border-b"
-            style="background-color: hsl(240 4.8% 98%); border-color: hsl(240 5.9% 90%);"
+            class="flex flex-wrap items-baseline justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:px-5"
         >
-            <h3 class="text-sm font-semibold" style="color: hsl(240 10% 3.9%);">
+            <h3 class="min-w-0 text-base font-semibold tracking-tight text-slate-950 [overflow-wrap:anywhere]">
                 {{ party.label }}
             </h3>
             <span
-                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums shrink-0"
-                style="background-color: hsl(240 4.8% 95.9%); color: hsl(240 5.9% 10%);"
+                class="inline-flex shrink-0 items-center rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-900 tabular-nums"
             >
-                {{ party.total_votes.toLocaleString() }}
+                {{ party.total_votes.toLocaleString() }} {{ party.total_votes === 1 ? 'vote' : 'votes' }}
             </span>
         </div>
 

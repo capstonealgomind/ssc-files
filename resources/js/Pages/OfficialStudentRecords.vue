@@ -6,6 +6,8 @@ import Button from '@/Components/ui/Button.vue';
 import OfficialImportSummaryDialog from '@/Components/OfficialImportSummaryDialog.vue';
 import Dialog from '@/Components/ui/Dialog.vue';
 import Input from '@/Components/ui/Input.vue';
+import InputError from '@/Components/ui/InputError.vue';
+import { formatStudentIdForDisplay } from '@/formatStudentIdForDisplay';
 
 const props = defineProps(['records', 'headers', 'filters', 'options', 'imports', 'summary', 'preview', 'removed', 'sort', 'latestFullBatch', 'batch', 'importMetadata', 'unappliedTotal']);
 const activeUrl = '/official-student-records';
@@ -33,7 +35,7 @@ watch(selectableIds, (ids) => {
 });
 const absent = computed(() => restoring.value && props.latestFullBatch != null
     && Number(restoring.value.last_full_batch_id) !== Number(props.latestFullBatch));
-const restore = useForm({ confirmed: true, acknowledged: false });
+const restore = useForm({ confirmed: true, acknowledged: false, restore_access: false });
 const emailForm = useForm({ email: '' });
 const deleteForm = useForm({ confirmation: '', ids: [] });
 const confirm = useForm({ token: '', confirmed: true });
@@ -50,6 +52,7 @@ function confirmSync() {
 
 function startRestore(record) {
     restore.reset();
+    restore.restore_access = !record.removed_at;
     restore.clearErrors();
     restoring.value = record;
 }
@@ -67,7 +70,7 @@ const exportHref = computed(() => {
         .map(([key, value]) => [key, String(value)]));
     return `${url}/export${params.size ? `?${params.toString()}` : ''}`;
 });
-const upload = useForm({ file: null, mode: 'add_update' });
+const upload = useForm({ file: null, mode: 'add_update', roster_period: 'current' });
 const fileInput = ref(null);
 const summaryLabels = {
     processed: 'Processed', added: 'Added', duplicates: 'Duplicates Skipped',
@@ -179,47 +182,114 @@ function deleteRecord() {
         <div class="space-y-4">
             <p v-if="$page.props.flash?.success" role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{ $page.props.flash.success }}</p>
             <Link v-if="removed" :href="activeUrl" class="text-sm font-medium underline">Back to Official Student Records</Link>
-            <section v-else class="rounded-xl border bg-white p-4">
-                <form class="flex flex-wrap items-center gap-3" @submit.prevent="importRecords">
-                    <label for="official-file" class="sr-only">Official student records file</label>
-                    <input id="official-file" ref="fileInput" type="file" accept=".xlsx,.xls,.csv" class="max-w-full text-sm"
-                        @change="upload.file = $event.target.files[0] ?? null" />
-                    <select v-model="upload.mode" aria-label="Import mode" class="rounded-md border px-2 py-2 text-sm">
-                        <option value="add_update">Add/Update Records</option>
-                        <option value="full">Full Synchronization</option>
-                    </select>
-                    <Button type="submit" :disabled="!upload.file || upload.processing">
-                        {{ upload.processing ? 'Importing…' : 'Import Excel/CSV' }}
-                    </Button>
+            <section v-else aria-labelledby="import-title" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <header class="flex items-center gap-4 bg-linear-to-r from-slate-950 to-blue-950 px-5 py-5 text-white sm:px-7">
+                    <div class="flex size-11 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-blue-100">
+                        <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 16V4m-4 4 4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 id="import-title" class="text-lg font-semibold tracking-tight sm:text-xl">Import student records</h2>
+                        <p class="mt-0.5 text-sm text-blue-100">Upload the official student list from Excel or CSV.</p>
+                    </div>
+                </header>
+                <form class="grid gap-5 p-5 sm:p-7 lg:grid-cols-2" @submit.prevent="importRecords">
+                    <div class="min-w-0">
+                        <label for="official-file" class="mb-2 block text-sm font-semibold text-slate-900">Student records file</label>
+                        <div class="relative flex min-h-24 flex-col justify-center rounded-xl border border-dashed border-slate-400 bg-slate-50 p-4 transition-colors hover:border-blue-600 hover:bg-blue-50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-700">
+                            <input id="official-file" ref="fileInput" type="file" accept=".xlsx,.xls,.csv"
+                                class="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-wait"
+                                :disabled="upload.processing"
+                                :aria-invalid="!!upload.errors.file"
+                                :aria-describedby="upload.errors.file ? 'official-file-formats official-file-error' : 'official-file-formats'"
+                                @change="upload.file = $event.target.files[0] ?? null" />
+                            <p aria-live="polite" class="text-sm font-semibold text-blue-950 [overflow-wrap:anywhere]">{{ upload.file?.name || 'Choose a file' }}</p>
+                            <p id="official-file-formats" class="mt-1 text-xs text-slate-600">XLSX, XLS, or CSV</p>
+                        </div>
+                        <p v-if="upload.errors.file" id="official-file-error" role="alert" class="mt-2 text-sm text-destructive">{{ upload.errors.file }}</p>
+                    </div>
+                    <div class="min-w-0">
+                        <label for="official-import-mode" class="mb-2 block text-sm font-semibold text-slate-900">Import mode</label>
+                        <select id="official-import-mode" v-model="upload.mode" :disabled="upload.processing" aria-describedby="official-mode-help"
+                            class="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
+                            <option value="add_update">Add/Update Records</option>
+                            <option value="full">Full Synchronization</option>
+                        </select>
+                        <p id="official-mode-help" aria-live="polite" class="mt-2 rounded-lg px-3 py-2 text-sm leading-relaxed"
+                            :class="upload.mode === 'full' ? 'bg-amber-50 text-amber-900' : 'bg-slate-50 text-slate-700'">
+                            {{ upload.mode === 'full'
+                                ? 'Use the file as the complete list. After confirmation, students missing from it move to Removed Student Records.'
+                                : 'Add new students and update existing records. Students missing from the file stay active.' }}
+                        </p>
+                        <label for="official-roster-period" class="mt-3 mb-1 block text-sm font-semibold text-slate-900">Roster school year</label>
+                        <select id="official-roster-period" v-model="upload.roster_period" :disabled="upload.processing"
+                            class="sscevs-control min-h-11 w-full rounded-lg border bg-white px-3 text-sm">
+                            <option value="current">Current school year</option>
+                            <option value="incoming">Next school year, before rollover</option>
+                        </select>
+                        <p class="mt-1 text-xs text-slate-600">Choose next school year to preserve the outgoing year levels for graduation.</p>
+                    </div>
+                    <footer class="flex flex-col gap-4 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between lg:col-span-2">
+                        <p class="max-w-xl text-sm leading-relaxed text-slate-600">
+                            Include an <strong class="font-semibold text-slate-900">Email</strong> column. Students must use the matching email when registering.
+                        </p>
+                        <Button type="submit" :disabled="!upload.file || upload.processing"
+                            class="min-h-11 w-full shrink-0 rounded-lg bg-blue-900 px-5 text-white hover:bg-blue-800 sm:w-auto">
+                            {{ upload.processing ? 'Preparing preview…' : 'Review import' }}
+                        </Button>
+                    </footer>
                 </form>
-                <div class="mt-3 space-y-1 text-xs leading-relaxed text-muted-foreground">
-                    <p><strong>Add/Update Records</strong> adds new students and updates existing records. Students missing from the file stay active.</p>
-                    <p><strong>Full Synchronization</strong> uses the file as the complete list. After confirmation, students missing from the file move to Removed Student Records.</p>
-                    <p>Include an <strong>Email</strong> column in the Excel/CSV file. During registration, the student must enter this same email address; a mismatch will be rejected.</p>
-                </div>
-                <p v-if="upload.errors.file" role="alert" class="mt-2 text-sm text-destructive">{{ upload.errors.file }}</p>
             </section>
 
             <p v-if="confirm.errors.file || $page.props.errors?.file" role="alert" class="text-sm text-destructive">
                 {{ confirm.errors.file || $page.props.errors.file }}
             </p>
-            <Dialog :show="!!preview && previewOpen" title="Confirm Full Synchronization" @close="previewOpen = false">
-                <p class="mb-3 text-sm">Confirm that {{ preview?.filename }} is the complete authoritative student list. Every active student missing from this file will move to Removed Student Records.</p>
+            <Dialog :show="!!preview && previewOpen" wide :persistent="confirm.processing"
+                :title="preview?.full ? 'Review Full Synchronization' : 'Review Add/Update Records'" @close="previewOpen = false">
+                <p class="mb-3 text-sm">{{ preview?.filename }} · {{ preview?.incoming ? 'Next school year' : 'Current school year' }}</p>
+                <p v-if="preview?.full" class="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Every active student missing from this file will move to Removed Student Records after confirmation.</p>
+                <p v-if="preview?.full" class="mb-3 text-sm font-semibold text-slate-900">{{ preview.counts.accounts_to_restrict || 0 }} linked voter account(s) will lose access.</p>
                 <dl class="mb-4 space-y-1 text-sm">
-                    <div v-for="(label, key) in counts" :key="key" class="flex justify-between">
+                    <div v-for="(label, key) in { added: 'Official records added', ...counts, account_updated: 'Account year levels to update', account_unchanged: 'Account year levels unchanged', invalid: 'Invalid import rows' }" :key="key" class="flex justify-between gap-3">
                         <dt>{{ label }}</dt><dd>{{ countFor(preview?.counts, key) }}</dd>
                     </div>
                 </dl>
-                <div class="flex justify-end gap-2">
-                    <Button variant="outline" @click="previewOpen = false">Cancel</Button>
-                    <Button variant="destructive" :disabled="confirm.processing" @click="confirmSync">Confirm Full Synchronization</Button>
+                <details v-if="preview?.counts.account_changes?.length" class="mb-3 rounded-lg border p-3 text-sm" open>
+                    <summary class="cursor-pointer font-semibold">Account year-level changes</summary>
+                    <ul class="mt-2 max-h-48 space-y-1 overflow-auto">
+                        <li v-for="change in preview.counts.account_changes" :key="change.account_id">
+                            Row {{ change.row }} · {{ change.student_id }} · {{ change.from || 'No year level' }} → {{ change.to }}
+                        </li>
+                    </ul>
+                </details>
+                <details v-if="preview?.counts.issues?.length || preview?.counts.account_issues?.length" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm" open>
+                    <summary class="cursor-pointer font-semibold">Rows that need review</summary>
+                    <ul class="mt-2 max-h-48 space-y-1 overflow-auto">
+                        <li v-for="(issue, index) in [...(preview.counts.issues || []), ...(preview.counts.account_issues || [])]" :key="index">
+                            Row {{ issue.row || '—' }} · {{ issue.message }}
+                        </li>
+                    </ul>
+                </details>
+                <InputError :message="confirm.errors.file" />
+                <div class="mt-4 flex justify-end gap-2">
+                    <Button variant="outline" :disabled="confirm.processing" @click="previewOpen = false">Cancel</Button>
+                    <Button :variant="preview?.full ? 'destructive' : 'navy'" :disabled="confirm.processing || (preview?.full && !!preview.counts.invalid)" @click="confirmSync">Confirm import</Button>
                 </div>
             </Dialog>
 
             <section v-if="summary" class="space-y-4 rounded-xl border bg-white p-4 shadow-sm sm:p-5" aria-live="polite">
-                <p v-if="summary.error" role="alert" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                    {{ summary.error }}
+                <p v-if="summary.import_status === 'completed' && summary.account_updated != null" class="text-sm text-slate-700">
+                    Registered accounts updated {{ summary.account_updated }} · Unchanged {{ summary.account_unchanged }} · Needs review {{ summary.account_issues?.length || 0 }}
                 </p>
+                <details v-if="summary.account_issues?.length" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+                    <summary class="cursor-pointer font-semibold">Review skipped account updates</summary>
+                    <ul class="mt-2 max-h-48 space-y-1 overflow-auto">
+                        <li v-for="(issue, index) in summary.account_issues" :key="index">
+                            Row {{ issue.row || '—' }} · {{ issue.student_id }} · {{ issue.message }}
+                        </li>
+                    </ul>
+                </details>
                 <div class="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
                     <div class="min-w-0">
                         <h2 class="text-lg font-semibold tracking-tight">Import summary</h2>
@@ -233,11 +303,20 @@ function deleteRecord() {
                         <p class="text-2xl font-semibold tabular-nums">{{ records.total.toLocaleString() }}</p>
                     </div>
                 </div>
-                <p v-if="summary.import_status === 'rejected'" role="status" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
-                    Import rejected. No student records were changed.
-                    <span v-if="unappliedTotal">{{ unappliedTotal.toLocaleString() }} rows were left unapplied.</span>
-                    <span v-if="summary.invalid"> Open Invalid to see which rows failed validation.</span>
-                </p>
+                <div v-if="summary.import_status === 'rejected' || summary.error" role="alert"
+                    class="space-y-1 rounded-lg border border-red-200 bg-red-50 p-4 text-sm leading-relaxed text-red-950">
+                    <h3 class="font-semibold">Import rejected</h3>
+                    <p v-if="summary.error">{{ summary.error }}</p>
+                    <p v-else-if="summary.invalid">
+                        {{ summary.invalid.toLocaleString() }} {{ summary.invalid === 1 ? 'row failed' : 'rows failed' }} validation.
+                        Review the specific row errors below, correct the spreadsheet, and upload it again.
+                    </p>
+                    <p v-else>The file contained no importable student records. Add student records below the header row and upload it again.</p>
+                    <p class="text-red-800">
+                        No student records were changed.
+                        <span v-if="unappliedTotal">{{ unappliedTotal.toLocaleString() }} rows were left unapplied.</span>
+                    </p>
+                </div>
                 <div class="grid grid-cols-2 gap-2 text-sm lg:grid-cols-4 xl:grid-cols-7">
                     <button v-for="(label, key) in summaryLabels" :key="key" type="button"
                         class="flex min-w-0 flex-col justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -247,7 +326,7 @@ function deleteRecord() {
                         <span class="text-xl font-semibold tabular-nums">{{ countFor(summary, key) }}</span>
                     </button>
                 </div>
-                <details v-if="summary.issues?.length" class="rounded-lg border">
+                <details v-if="summary.issues?.length" :key="batch" :open="summary.import_status === 'rejected'" class="rounded-lg border">
                     <summary class="cursor-pointer rounded-lg bg-muted px-3 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">Review import issues</summary>
                     <ul class="max-h-80 divide-y overflow-auto px-3 text-sm">
                         <li v-for="issue in summary.issues" :key="issue.row" class="break-words py-2.5">
@@ -324,11 +403,16 @@ function deleteRecord() {
                                     class="px-4 py-3 align-middle leading-snug">
                                     <span v-if="field === 'section'" class="inline-block min-w-7 rounded-md bg-slate-100 px-1.5 py-1 text-xs font-semibold text-slate-700">{{ record[field] }}</span>
                                     <span v-else-if="field === 'email' && !record[field]" class="text-amber-700">Missing email</span>
+                                    <template v-else-if="field === 'student_id'">{{ formatStudentIdForDisplay(record[field]) }}</template>
                                     <template v-else>{{ record[field] }}</template>
+                                    <span v-if="field === 'full_name' && (removed || record.voter_access_restricted)" class="mt-1 block text-xs text-slate-600">
+                                        {{ record.linked_voter_count ? `${record.linked_voter_count} linked account(s) · Access restricted` : 'No linked voter account' }}
+                                    </span>
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-3">
                                     <template v-if="!removed">
                                         <Button size="sm" variant="outline" @click="startEmailEdit(record)">Edit Email</Button>
+                                        <Button v-if="record.voter_access_restricted" size="sm" variant="outline" class="ml-2" @click="startRestore(record)">Review voter access</Button>
                                         <Button size="sm" variant="destructive" class="ml-2" @click="startDelete(record)">Delete</Button>
                                     </template>
                                     <template v-else>
@@ -410,16 +494,23 @@ function deleteRecord() {
                     </div>
                 </form>
             </Dialog>
-            <Dialog :show="!!restoring" title="Restore Student" @close="restoring = null">
-                <p class="text-sm">Return {{ restoring?.full_name }} to Official Student Records?</p>
-                <label v-if="absent" class="mt-3 flex gap-2 text-sm">
+            <Dialog :show="!!restoring" :title="restoring?.removed_at ? 'Restore Student' : 'Restore voter access'" @close="restoring = null">
+                <p v-if="restoring?.removed_at" class="text-sm">Return {{ restoring.full_name }} to Official Student Records?</p>
+                <p v-else class="text-sm">Confirm that {{ restoring?.full_name }} is eligible to regain voter access.</p>
+                <label v-if="restoring?.removed_at && absent" class="mt-3 flex gap-2 text-sm">
                     <input v-model="restore.acknowledged" type="checkbox" />
                     I confirm restoration even though this student is absent from the latest authoritative list.
+                </label>
+                <label v-if="restoring?.removed_at && restoring.linked_voter_count === 1" class="mt-3 flex gap-2 text-sm">
+                    <input v-model="restore.restore_access" type="checkbox" />
+                    Also restore voter access. I have reviewed the linked account’s eligibility.
                 </label>
                 <p v-if="restore.errors.restore" role="alert" class="text-sm text-destructive">{{ restore.errors.restore }}</p>
                 <div class="mt-4 flex justify-end gap-2">
                     <Button variant="outline" @click="restoring = null">Cancel</Button>
-                    <Button :disabled="restore.processing || (absent && !restore.acknowledged)" @click="restoreStudent">Restore Student</Button>
+                    <Button :disabled="restore.processing || (restoring?.removed_at && absent && !restore.acknowledged)" @click="restoreStudent">
+                        {{ restoring?.removed_at ? 'Restore Student' : 'Restore voter access' }}
+                    </Button>
                 </div>
             </Dialog>
 

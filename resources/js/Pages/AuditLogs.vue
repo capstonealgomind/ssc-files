@@ -47,7 +47,7 @@ function statusStyle(status) {
         </template>
 
         <div class="space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="admin-section-heading flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <p class="text-sm" style="color: hsl(240 3.8% 46.1%);">
                     Ballot submission history for election auditing.
                 </p>

@@ -11,7 +11,6 @@ use App\Models\Partylist;
 use App\Models\Position;
 use App\Models\SchoolYearSetting;
 use App\Models\SscMemberImage;
-use App\Models\User;
 use App\Models\UaManagementSetting;
 use App\Models\YearLevel;
 use App\Services\DtsRegistrationService;
@@ -57,12 +56,13 @@ class SettingsController extends Controller
         $dtsRegistration = app(DtsRegistrationService::class)->adminPayload();
         $uaManagement = app(UaManagementService::class)->adminPayload();
         $schoolYear = SchoolYearSetting::current();
-        $initialAdvancedTab = in_array($request->query('advanced'), ['sscMembers', 'gallery', 'dtsRegistration', 'uaManagement', 'schoolYear'], true)
+        $initialAdvancedTab = in_array($request->query('advanced'), ['sscMembers', 'dtsRegistration', 'uaManagement', 'schoolYear'], true)
             ? $request->query('advanced')
             : null;
 
         return Inertia::render('Settings', [
             'initialAdvancedTab' => $initialAdvancedTab,
+            'rolloverPreview' => $request->session()->get('school_year_rollover_preview'),
             'departmentColors' => Department::COLORS,
             'dtsRegistration' => $dtsRegistration,
             'uaManagement' => $uaManagement,
@@ -70,11 +70,6 @@ class SettingsController extends Controller
                 'start_year' => $schoolYear->start_year,
                 'end_year' => $schoolYear->end_year,
                 'label' => $schoolYear->label(),
-                'allow_year_level_edit' => (bool) $schoolYear->allow_year_level_edit,
-                'year_level_edit_starts_at' => $schoolYear->year_level_edit_starts_at?->format('Y-m-d\TH:i'),
-                'year_level_edit_ends_at' => $schoolYear->year_level_edit_ends_at?->format('Y-m-d\TH:i'),
-                'year_level_edit_window_status' => $schoolYear->yearLevelEditWindowStatus(),
-                'year_level_edit_window_status_label' => $schoolYear->yearLevelEditWindowStatusLabel(),
             ],
             'departments' => Department::query()
                 ->orderBy('name')
@@ -117,11 +112,12 @@ class SettingsController extends Controller
             'positions' => Position::query()
                 ->orderBy('sort_order')
                 ->orderBy('name')
-                ->get(['id', 'name', 'sort_order', 'created_at'])
+                ->get()
                 ->map(fn (Position $position) => [
                     'id'          => $position->id,
                     'name'        => $position->name,
                     'sort_order'  => $position->sort_order,
+                    'seats'       => $position->seats ?? 1,
                     'created_at'  => $position->created_at?->format('M d, Y'),
                 ])
                 ->values()
@@ -147,15 +143,6 @@ class SettingsController extends Controller
                 ->all(),
             'sscMembers' => SscMemberImage::ordered()
                 ->map(fn (SscMemberImage $image) => [
-                    'id'         => $image->id,
-                    'image_url'  => asset('storage/'.$image->image_path),
-                    'sort_order' => $image->sort_order,
-                    'created_at' => $image->created_at?->format('M d, Y'),
-                ])
-                ->values()
-                ->all(),
-            'galleryImages' => GalleryImage::ordered()
-                ->map(fn (GalleryImage $image) => [
                     'id'         => $image->id,
                     'image_url'  => asset('storage/'.$image->image_path),
                     'sort_order' => $image->sort_order,
@@ -328,9 +315,10 @@ class SettingsController extends Controller
         $validated = $request->validate([
             'name'       => 'required|string|max:255|unique:positions,name',
             'sort_order' => 'required|integer|min:0|max:255',
+            'seats' => 'sometimes|required|integer|in:1,2',
         ]);
 
-        Position::create($validated);
+        Position::create($this->positionAttributes($validated));
 
         return redirect()->route('settings')
             ->with('success', 'Position created successfully.');
@@ -346,12 +334,38 @@ class SettingsController extends Controller
                 Rule::unique('positions', 'name')->ignore($position->id),
             ],
             'sort_order' => 'required|integer|min:0|max:255',
+            'seats' => 'sometimes|required|integer|in:1,2',
         ]);
+
+        $validated = $this->positionAttributes($validated);
+
+        if (isset($validated['seats']) && (int) $validated['seats'] !== $position->seats && $position->candidates()->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'seats' => 'The number of seats can be changed before candidates are assigned to this position.',
+            ]);
+        }
 
         $position->update($validated);
 
         return redirect()->route('settings')
             ->with('success', 'Position updated successfully.');
+    }
+
+    private function positionAttributes(array $attributes): array
+    {
+        if (! isset($attributes['seats']) || \Illuminate\Support\Facades\Schema::hasColumn('positions', 'seats')) {
+            return $attributes;
+        }
+
+        if ((int) $attributes['seats'] === 2) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'seats' => 'Apply the position seats database migration before creating a two-seat position.',
+            ]);
+        }
+
+        unset($attributes['seats']);
+
+        return $attributes;
     }
 
     public function destroyPosition(Position $position): RedirectResponse
@@ -484,69 +498,32 @@ class SettingsController extends Controller
             ->with('success', 'User activity management saved successfully.');
     }
 
-    public function updateSchoolYear(Request $request): RedirectResponse
+    public function updateSchoolYear(Request $request, \App\Services\SchoolYearRollover $rollover): RedirectResponse
     {
         $currentYear = (int) now()->year;
-
         $validated = $request->validate([
             'start_year' => ['required', 'integer', 'min:2000', 'max:'.($currentYear + 5)],
             'end_year' => ['required', 'integer', 'gt:start_year', 'max:'.($currentYear + 6)],
-            'allow_year_level_edit' => ['sometimes', 'boolean'],
-            'year_level_edit_starts_at' => [
-                Rule::requiredIf($request->boolean('allow_year_level_edit')),
-                'nullable',
-                'date',
-            ],
-            'year_level_edit_ends_at' => [
-                Rule::requiredIf($request->boolean('allow_year_level_edit')),
-                'nullable',
-                'date',
-                'after:year_level_edit_starts_at',
-            ],
-        ], [
-            'end_year.gt' => 'School year end must be after the start year (e.g. 2026 - 2027).',
-            'year_level_edit_starts_at.required' => 'Set when voters can start updating their year level.',
-            'year_level_edit_ends_at.required' => 'Set the deadline for year level updates.',
-            'year_level_edit_ends_at.after' => 'The update deadline must be after the start date.',
+            'confirmed' => ['sometimes', 'accepted'],
         ]);
-
-        $settings = SchoolYearSetting::current();
-        $yearsChanged = (int) $settings->start_year !== (int) $validated['start_year']
-            || (int) $settings->end_year !== (int) $validated['end_year'];
-
-        $allowYearLevelEdit = $request->boolean('allow_year_level_edit');
-
-        $settings->update([
-            'start_year' => $validated['start_year'],
-            'end_year' => $validated['end_year'],
-            'allow_year_level_edit' => $allowYearLevelEdit,
-            'year_level_edit_starts_at' => $allowYearLevelEdit
-                ? ($validated['year_level_edit_starts_at'] ?? null)
-                : $settings->year_level_edit_starts_at,
-            'year_level_edit_ends_at' => $allowYearLevelEdit
-                ? ($validated['year_level_edit_ends_at'] ?? null)
-                : $settings->year_level_edit_ends_at,
-        ]);
-        SchoolYearSetting::forgetCurrent();
-
-        if ($yearsChanged) {
-            User::syncExpiriesForCurrentSchoolYear();
+        $fingerprint = isset($validated['confirmed']) ? $request->session()->get('school_year_preview_fingerprint') : null;
+        if (isset($validated['confirmed']) && ! $fingerprint) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'start_year' => 'Review the school-year preview before confirming.',
+            ]);
         }
 
-        $fresh = SchoolYearSetting::current();
+        $result = $rollover->run((int) $validated['start_year'], (int) $validated['end_year'], $fingerprint);
+        $redirect = redirect()->route('settings', ['advanced' => 'schoolYear']);
+        if (! $result['saved']) {
+            $request->session()->put('school_year_preview_fingerprint', $result['fingerprint']);
 
-        if (! $fresh->allow_year_level_edit || ! $fresh->isYearLevelEditWindowEnded()) {
-            User::restoreYearLevelDisabledVoters();
+            return $redirect->with('school_year_rollover_preview', $result['preview']);
         }
 
-        if ($fresh->isYearLevelEditWindowEnded()) {
-            User::disableVotersWhoMissedYearLevelUpdate();
-        }
+        $request->session()->forget('school_year_preview_fingerprint');
 
-        return redirect()->route('settings', ['advanced' => 'schoolYear'])
-            ->with('success', $yearsChanged
-                ? 'School year saved. Voter years left and expiry dates were updated.'
-                : 'School year settings saved.');
+        return $redirect->with('success', "School year saved. {$result['graduated']} account(s) marked Graduated.");
     }
 
     public function storeSscMembers(Request $request): RedirectResponse

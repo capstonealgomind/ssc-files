@@ -10,7 +10,10 @@ class Position extends Model
     protected $fillable = [
         'name',
         'sort_order',
+        'seats',
     ];
+
+    protected $casts = ['seats' => 'integer'];
 
     public function candidates(): HasMany
     {

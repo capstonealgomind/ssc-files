@@ -53,6 +53,14 @@ class LoginController extends Controller
 
         $user = Auth::user();
 
+        if ($user->hasOfficialRosterRestriction()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return back()->withErrors(['email' => \App\Models\User::OFFICIAL_ROSTER_ACCESS_MESSAGE])->onlyInput('email');
+        }
+
         // Skip verification checks for admin/staff/committee roles
         if (! $user->skipsVoterVerification()) {
             if ($user->email_status !== 'verified') {
@@ -62,7 +70,7 @@ class LoginController extends Controller
                 ])->onlyInput('email');
             }
 
-            if ($user->markExpiredIfNeeded() || $user->isExpired()) {
+            if (! $user->isGraduated() && ($user->markExpiredIfNeeded() || $user->isExpired())) {
                 Auth::logout();
                 return back()->withErrors([
                     'email' => 'Your voter account has expired because the school year has ended. Please use Reactivate Account on the welcome page.',
@@ -76,7 +84,7 @@ class LoginController extends Controller
                 ])->onlyInput('email');
             }
 
-            if ($user->markDisabledIfNeeded() || $user->isDisabled()) {
+            if ($user->isDisabled()) {
                 $request->session()->regenerate();
 
                 return redirect()->route('account.disabled');

@@ -14,6 +14,8 @@ const endpoint = '/settings/sections';
 const open = ref(false);
 const editing = ref(null);
 const removing = ref(null);
+const generation = useForm({});
+const generationMessage = ref('');
 const letters = Array.from({ length: 26 }, (_, index) => {
     const letter = String.fromCharCode(65 + index);
     return { value: letter, label: letter };
@@ -73,14 +75,38 @@ function remove() {
         onSuccess: () => { removing.value = null; },
     });
 }
+
+function generateSections() {
+    if (generation.processing) return;
+
+    generationMessage.value = '';
+    generation.post(endpoint + '/generate', {
+        preserveScroll: true,
+        onSuccess: (page) => { generationMessage.value = page.props.flash?.success ?? ''; },
+    });
+}
 </script>
 
 <template>
     <section class="space-y-4">
-        <div class="flex items-center justify-end gap-3">
-            <span class="rounded-full bg-muted px-3 py-1 text-sm">{{ sections.length }} sections</span>
-            <Button @click="edit()">+ Add section</Button>
+        <div class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div>
+                <h2 class="font-semibold text-slate-950">Sections</h2>
+                <p id="section-generation-scope" class="mt-1 text-sm text-slate-600">
+                    Generate Sections A–Z for every course and its eligible year levels. Existing sections are skipped.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700">{{ sections.length.toLocaleString() }} sections</span>
+                <Button variant="outline" @click="edit()">+ Add section</Button>
+                <Button variant="navy" :disabled="generation.processing" aria-describedby="section-generation-scope" @click="generateSections">
+                    {{ generation.processing ? 'Generating…' : 'Generate sections' }}
+                </Button>
+            </div>
         </div>
+        <p v-if="generationMessage" role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+            {{ generationMessage }}
+        </p>
 
         <div class="admin-table-scroll rounded-xl border bg-white">
             <table class="w-full text-left text-sm">

@@ -185,9 +185,10 @@ class OfficialStudentImport
         $required = ['student_id', 'full_name', 'email', 'department', 'course', 'year_level', 'section'];
         $lastColumn = $sheet->getHighestDataColumn();
         $lastRow = min(max((int) $sheet->getHighestDataRow(), 1), 10);
-        $bestMissing = $required;
+        $bestMissing = [];
         $bestAmbiguous = [];
-        $bestScore = -1;
+        $bestScore = 0;
+        $bestRow = null;
 
         for ($row = 1; $row <= $lastRow; $row++) {
             $values = $sheet->rangeToArray('A'.$row.':'.$lastColumn.$row, null, false, false)[0] ?? [];
@@ -217,6 +218,7 @@ class OfficialStudentImport
             $score = count($columns) + count($ambiguous);
             if ($score > $bestScore) {
                 $bestScore = $score;
+                $bestRow = $row;
                 $bestMissing = $missing;
                 $bestAmbiguous = $ambiguous;
             }
@@ -235,8 +237,8 @@ class OfficialStudentImport
 
         }
 
-        if ($sheet->getHighestDataRow() < 2) {
-            return [null, [], 'The spreadsheet contains no student rows.'];
+        if ($bestRow === null) {
+            return [null, [], 'No recognizable header was found in spreadsheet rows 1–'.$lastRow.'. Use the required column names in one header row.'];
         }
 
         $details = [];
@@ -247,7 +249,7 @@ class OfficialStudentImport
             $details[] = 'repeated: '.implode(', ', $bestAmbiguous);
         }
 
-        return [null, [], 'Required columns not found in one header row ('.implode('; ', $details).').'];
+        return [null, [], 'Spreadsheet row '.$bestRow.' (header): '.implode('; ', $details).'.'];
     }
 
     private function normalizeHeader(string $value): string

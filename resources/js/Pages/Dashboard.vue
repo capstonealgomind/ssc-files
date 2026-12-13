@@ -308,6 +308,12 @@ function electionStatusStyle(status, votingPhase) {
              ADMIN / COMMITTEE OPS VIEW
         ══════════════════════════════════════════════════════════ -->
         <div v-if="show_ops_dashboard" class="w-full min-w-0 max-w-full space-y-3 sm:space-y-4">
+            <section v-if="page.props.auth.user?.role === 'admin'" class="admin-overview">
+                <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Election overview</h2>
+                <Link href="/monitoring" class="inline-flex min-h-11 items-center rounded-lg bg-white px-4 text-sm font-semibold text-blue-950 hover:bg-blue-50">
+                    Open monitoring
+                </Link>
+            </section>
             <!-- Top metric row -->
             <div class="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
                 <div
@@ -811,12 +817,18 @@ function electionStatusStyle(status, votingPhase) {
              VOTER VIEW
         ══════════════════════════════════════════════════════════ -->
         <div v-else class="space-y-6">
+            <section class="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-linear-to-br from-slate-950 via-blue-950 to-blue-900 p-5 text-white shadow-sm sm:p-8">
+                <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Student elections</h2>
+                <Link href="/elections" class="inline-flex min-h-11 items-center rounded-lg bg-white px-4 text-sm font-semibold text-blue-950 hover:bg-blue-50">
+                    View elections
+                </Link>
+            </section>
             <!-- ── Stat cards ───────────────────────────────────────── -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
                 <div
                     v-for="card in voterStatCards"
                     :key="card.label"
-                    class="sscevs-panel rounded-xl border px-4 py-4 lg:px-5 lg:py-5 flex items-center gap-3 lg:gap-4"
+                    class="student-panel flex min-w-0 flex-col items-start gap-3 p-4 sm:flex-row sm:items-center lg:p-5"
                 >
                     <div
                         class="h-10 w-10 lg:h-11 lg:w-11 shrink-0 rounded-lg flex items-center justify-center"
@@ -836,7 +848,7 @@ function electionStatusStyle(status, votingPhase) {
                             {{ card.value }}
                         </p>
                         <p
-                            class="text-xs lg:text-sm font-semibold mt-1 truncate"
+                            class="mt-1 text-xs font-medium lg:text-sm"
                             style="color: hsl(240 3.8% 46.1%)"
                         >
                             {{ card.label }}

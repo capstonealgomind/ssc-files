@@ -314,7 +314,7 @@ const editingExistingImages = computed(() => {
                 <div class="px-5 py-4">
                     <div class="flex items-start justify-between gap-3 mb-2">
                         <div class="min-w-0">
-                            <h2 class="text-base font-bold leading-snug" style="color:hsl(240 10% 3.9%);">{{ item.title }}</h2>
+                            <h2 class="text-lg font-semibold leading-snug tracking-tight text-slate-950 [overflow-wrap:anywhere]">{{ item.title }}</h2>
                             <p class="text-xs mt-1" style="color:hsl(240 3.8% 46.1%);">
                                 {{ item.created_at }}
                                 <span v-if="item.author"> · {{ item.author }}</span>

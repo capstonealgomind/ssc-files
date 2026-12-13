@@ -141,7 +141,7 @@ onUnmounted(() => {
         </template>
 
         <div
-            class="flex flex-col lg:flex-row flex-1 min-h-0 h-full lg:m-4 lg:rounded-xl lg:border lg:overflow-hidden"
+            class="flex flex-col lg:flex-row flex-1 min-h-0 h-full lg:m-5 lg:rounded-2xl lg:border lg:overflow-hidden lg:shadow-sm"
             style="background:#fff; border-color:hsl(240 5.9% 90%);"
         >
             <!-- Ticket list -->
@@ -150,7 +150,7 @@ onUnmounted(() => {
                 style="border-color:hsl(240 5.9% 90%);"
                 :class="isMobileChat ? 'hidden lg:flex' : 'flex flex-1 lg:flex-none'"
             >
-                <div class="p-4 border-b shrink-0 space-y-3" style="border-color:hsl(240 5.9% 90%);">
+                <div class="admin-support-heading p-4 border-b shrink-0 space-y-3" style="border-color:hsl(240 5.9% 90%);">
                     <h2 class="text-sm font-semibold" style="color:hsl(240 10% 3.9%);">Tickets</h2>
                     <div class="flex flex-wrap gap-1.5">
                         <button

@@ -86,7 +86,10 @@ const { items: pagedRequests, meta: requestPage, setPage: setRequestPage } = use
         </template>
 
         <div class="space-y-4">
-            <div class="flex flex-wrap gap-2">
+            <div class="admin-section-heading flex flex-wrap gap-2">
+                <p class="mb-2 w-full text-sm leading-relaxed text-slate-600">
+                    Review requests from students who want to restore an expired voter account. Use the status filters to find pending requests or review past decisions.
+                </p>
                 <button
                     v-for="tab in tabs"
                     :key="tab.key"

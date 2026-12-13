@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\SchoolYearSetting;
+use App\Models\OfficialStudentRecord;
 use App\Models\User;
 use App\Models\YearLevelAppeal;
 use Illuminate\Http\RedirectResponse;
@@ -16,8 +17,6 @@ class AdminDisabledAccountController extends Controller
     {
         abort_unless($request->user()?->role === 'admin', 403);
 
-        $startYear = (int) SchoolYearSetting::current()->start_year;
-
         $baseQuery = User::query()
             ->where('role', 'voter')
             ->where('is_disabled', true);
@@ -27,14 +26,13 @@ class AdminDisabledAccountController extends Controller
                 'department:id,name',
                 'course:id,name',
                 'yearLevel:id,name',
-                'yearLevelAppeals' => function ($query) use ($startYear) {
-                    $query->where('school_year_start', $startYear)->latest('id');
+                'yearLevelAppeals' => function ($query) {
+                    $query->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [YearLevelAppeal::STATUS_PENDING])->latest('id');
                 },
             ])
             ->withExists([
-                'yearLevelAppeals as has_pending_appeal' => function ($query) use ($startYear) {
-                    $query->where('school_year_start', $startYear)
-                        ->where('status', YearLevelAppeal::STATUS_PENDING);
+                'yearLevelAppeals as has_pending_appeal' => function ($query) {
+                    $query->where('status', YearLevelAppeal::STATUS_PENDING);
                 },
             ])
             ->orderByDesc('has_pending_appeal')
@@ -48,9 +46,8 @@ class AdminDisabledAccountController extends Controller
             'counts' => [
                 'disabled' => (clone $baseQuery)->count(),
                 'appeals' => (clone $baseQuery)
-                    ->whereHas('yearLevelAppeals', function ($query) use ($startYear) {
-                        $query->where('school_year_start', $startYear)
-                            ->where('status', YearLevelAppeal::STATUS_PENDING);
+                    ->whereHas('yearLevelAppeals', function ($query) {
+                        $query->where('status', YearLevelAppeal::STATUS_PENDING);
                     })
                     ->count(),
             ],
@@ -113,7 +110,6 @@ class AdminDisabledAccountController extends Controller
         ]);
 
         $appeal = $user->yearLevelAppeals()
-            ->where('school_year_start', (int) SchoolYearSetting::current()->start_year)
             ->where('status', YearLevelAppeal::STATUS_PENDING)
             ->latest('id')
             ->first();
@@ -135,24 +131,35 @@ class AdminDisabledAccountController extends Controller
                 ->with('success', 'Appeal rejected. The account stays disabled.');
         }
 
-        if ($appeal) {
-            $appeal->update([
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $user, $validated) {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+            if (! $locked->isDisabled()) return;
+
+            $record = OfficialStudentRecord::findByStudentId($locked->student_id_number ?? '');
+            if (! $record || $record->removed_at || ! $locked->is_verified || $locked->isGraduated()
+                || $locked->isExpired() || $locked->account_expires_at?->isPast() || $locked->isIdenticalNameFlagged()
+                || $locked->fraud_review_flagged || $locked->registration_status !== User::STATUS_DISABLED) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'action' => 'This account has another eligibility restriction or no active official record. Review it before restoring access.',
+                ]);
+            }
+
+            $locked->yearLevelAppeals()->where('status', YearLevelAppeal::STATUS_PENDING)->update([
                 'status' => YearLevelAppeal::STATUS_APPROVED,
                 'admin_notes' => $validated['admin_notes'] ?? null,
                 'processed_by' => $request->user()->id,
                 'processed_at' => now(),
             ]);
-        }
-
-        $user->forceFill([
-            'is_disabled' => false,
-            'registration_status' => User::STATUS_ACTIVE,
-            'year_level_update_override' => true,
-        ])->save();
+            $locked->forceFill([
+                'is_disabled' => false,
+                'registration_status' => User::STATUS_ACTIVE,
+                'year_level_update_override' => false,
+            ])->save();
+        });
 
         return redirect()
             ->route('disabled-accounts')
-            ->with('success', 'Account restored. The voter can sign in and update their year level on Profile.');
+            ->with('success', 'Account restored. Year level is managed through Official Student Records.');
     }
 
     private function formatDisabledAccount(User $user): array

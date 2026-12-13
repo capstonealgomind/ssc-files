@@ -55,13 +55,13 @@ function toggleVotes(electionId) {
             <div
                 v-for="ballot in ballots"
                 :key="ballot.election_id"
-                class="rounded-lg border overflow-hidden"
+                class="student-panel overflow-hidden"
                 style="border-color:hsl(240 5.9% 90%); background:#fff;"
             >
-                <div class="px-5 py-4 border-b flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3"
+                <div class="student-panel-header flex flex-col gap-4 border-b px-4 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6"
                     style="border-color:hsl(240 5.9% 90%);">
                     <div>
-                        <h2 class="text-base font-semibold" style="color:hsl(240 10% 3.9%);">{{ ballot.election_title }}</h2>
+                        <h2 class="text-xl font-semibold tracking-tight text-slate-950 [overflow-wrap:anywhere]">{{ ballot.election_title }}</h2>
                         <p class="text-xs mt-0.5" style="color:hsl(240 3.8% 46.1%);">
                             Submitted on {{ ballot.submitted_at }}
                         </p>
@@ -69,7 +69,7 @@ function toggleVotes(electionId) {
                             Receipt: {{ ballot.receipt_number }}
                         </p>
                     </div>
-                    <div v-if="ballot.receipt_id" class="flex gap-2 shrink-0">
+                    <div v-if="ballot.receipt_id" class="flex shrink-0 flex-wrap gap-2">
                         <Link :href="`/ballot-receipt/${ballot.receipt_id}`"
                             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border text-xs font-medium"
                             style="border-color:hsl(240 5.9% 90%); color:hsl(240 10% 3.9%);">
@@ -122,7 +122,7 @@ function toggleVotes(electionId) {
                 >
                     <div
                         v-for="vote in ballot.votes"
-                        :key="vote.position_id"
+                        :key="vote.candidate_id"
                         class="rounded-lg border px-4 py-3 mt-3"
                         style="border-color:hsl(240 5.9% 90%);"
                     >

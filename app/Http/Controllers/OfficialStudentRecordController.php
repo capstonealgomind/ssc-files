@@ -93,6 +93,17 @@ class OfficialStudentRecordController extends Controller
 
         $selectionIds = $removed ? collect() : (clone $query)->pluck('id');
         $records = $query->paginate(25)->withQueryString();
+        $linkedVoters = app(\App\Services\OfficialStudentSync::class)
+            ->linkedVoters($records->getCollection()->map(fn (Record $record) => Record::studentId($record->student_id))->all())
+            ->groupBy(fn ($voter) => Record::studentId($voter->student_id_number));
+        $records->through(function (Record $record) use ($linkedVoters) {
+            $accounts = $linkedVoters->get(Record::studentId($record->student_id), collect());
+            $record->linked_voter_count = $accounts->count();
+            $record->voter_access_restricted = $accounts->isNotEmpty()
+                && ($record->removed_at !== null || $accounts->contains(fn ($voter) => $voter->official_roster_restricted_at !== null));
+
+            return $record;
+        });
         if (! $removed && $records->count()) {
             $history = DB::table('official_student_record_email_audits as audits')
                 ->leftJoin('users as administrators', 'administrators.id', '=', 'audits.administrator_id')
@@ -216,23 +227,26 @@ class OfficialStudentRecordController extends Controller
         $request->validate([
             'file' => ['required', 'file', 'max:5120', 'extensions:xlsx,xls,csv'],
             'mode' => 'required|in:add_update,full',
+            'roster_period' => 'sometimes|required|in:current,incoming',
         ], ['file.extensions' => 'Upload an Excel (.xlsx or .xls) or CSV (.csv) file.']);
 
         $file = $request->file('file');
         [$rows, $summary] = $importer->read($file);
+        $summary['incoming_year'] = $request->input('roster_period') === 'incoming';
         $filename = $file->getClientOriginalName();
         $admin = $request->user()->id;
         $full = $request->input('mode') === 'full';
-        if ($full && $rows && ! $summary['invalid'] && ! isset($summary['error'])) {
-            [$revision, $counts] = $sync->preview($rows, $summary, true);
+        if ($rows && (! $full || ! $summary['invalid']) && ! isset($summary['error'])) {
+            [$revision, $counts, $fingerprint] = $sync->preview($rows, $summary, $full);
             $token = (string) \Illuminate\Support\Str::uuid();
             \Illuminate\Support\Facades\Cache::put('official-sync:'.$token, [
                 'rows' => $rows, 'summary' => $summary, 'filename' => $filename,
-                'revision' => $revision, 'administrator' => $admin,
+                'revision' => $revision, 'administrator' => $admin, 'full' => $full, 'fingerprint' => $fingerprint,
             ], now()->addMinutes(15));
 
             return redirect()->route('official-student-records')->with('official_sync_preview', [
-                'token' => $token, 'counts' => $counts, 'filename' => $filename,
+                'token' => $token, 'counts' => $counts, 'filename' => $filename, 'full' => $full,
+                'incoming' => $summary['incoming_year'],
             ]);
         }
 
@@ -257,7 +271,7 @@ class OfficialStudentRecordController extends Controller
             return back()->withErrors(['file' => 'The preview expired. Upload the file again.']);
         }
 
-        $id = $sync->apply($pending['rows'], $pending['summary'], true, $pending['filename'], $pending['administrator'], $pending['revision']);
+        $id = $sync->apply($pending['rows'], $pending['summary'], $pending['full'] ?? true, $pending['filename'], $pending['administrator'], $pending['revision'], $pending['fingerprint'] ?? null);
         \Illuminate\Support\Facades\Cache::forget($key);
         $this->notifyNewOfficialRecords($id);
 
@@ -284,10 +298,10 @@ class OfficialStudentRecordController extends Controller
 
     public function restore(Request $request, int $record, \App\Services\OfficialStudentSync $sync)
     {
-        $request->validate(['confirmed' => 'accepted', 'acknowledged' => 'boolean']);
-        $sync->restore($record, $request->user()->id, $request->boolean('acknowledged'));
+        $request->validate(['confirmed' => 'accepted', 'acknowledged' => 'boolean', 'restore_access' => 'sometimes|boolean']);
+        $sync->restore($record, $request->user()->id, $request->boolean('acknowledged'), $request->boolean('restore_access'));
 
-        return back()->with('success', 'Student restored.');
+        return back()->with('success', $request->boolean('restore_access') ? 'Voter access restored.' : 'Student record restored.');
     }
 
     public function destroy(Request $request, Record $record, \App\Services\OfficialStudentSync $sync)

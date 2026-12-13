@@ -21,16 +21,16 @@ defineProps({
             <p class="text-xs mt-1" style="color:hsl(240 3.8% 46.1%);">Check back later for election updates.</p>
         </div>
 
-        <div v-else class="space-y-4">
+        <div v-else class="mx-auto max-w-4xl space-y-5">
             <article
                 v-for="item in announcements"
                 :key="item.id"
-                class="rounded-xl border bg-white overflow-hidden"
+                class="student-panel overflow-hidden"
                 style="border-color:hsl(240 5.9% 90%);"
             >
-                <div class="px-5 py-4">
-                    <div class="flex items-start justify-between gap-3 mb-3">
-                        <h2 class="text-base font-bold leading-snug" style="color:hsl(240 10% 3.9%);">{{ item.title }}</h2>
+                <div class="p-5 sm:p-7">
+                    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                        <h2 class="text-xl font-semibold leading-snug tracking-tight text-slate-950 [overflow-wrap:anywhere]">{{ item.title }}</h2>
                         <span class="text-xs font-semibold shrink-0 whitespace-nowrap"
                             style="color:hsl(240 3.8% 46.1%);">{{ item.date }}</span>
                     </div>

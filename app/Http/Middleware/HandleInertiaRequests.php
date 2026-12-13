@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
-use App\Models\SchoolYearSetting;
 use App\Services\DtsRegistrationService;
 use App\Services\UaManagementService;
 use Closure;
@@ -85,6 +84,8 @@ class HandleInertiaRequests extends Middleware
                 'reactivation_number' => fn () => $request->session()->pull('reactivation_number'),
             ],
             'adminEmailDomain' => User::ADMIN_EMAIL_DOMAIN,
+            'hasDisabledVoters' => fn () => $request->user()?->role === 'admin'
+                && User::where('role', 'voter')->where('is_disabled', true)->exists(),
             'committeeEmailDomain' => User::COMMITTEE_EMAIL_DOMAIN,
             'pusher' => [
                 'key'     => config('broadcasting.connections.pusher.key'),
@@ -92,37 +93,6 @@ class HandleInertiaRequests extends Middleware
             ],
             'registrationWindow' => fn () => app(DtsRegistrationService::class)->publicPayload(),
             'uaManagement' => fn () => app(UaManagementService::class)->publicPayload(),
-            'yearLevelUpdateNotice' => function () use ($request) {
-                $user = $request->user();
-
-                if (! $user || $user->role !== 'voter' || $user->isExpired() || $user->isDisabled()) {
-                    return null;
-                }
-
-                if ($user->hasUpdatedYearLevelThisSchoolYear()) {
-                    return null;
-                }
-
-                $settings = SchoolYearSetting::current();
-                $override = (bool) $user->year_level_update_override;
-
-                if (! $override && ! $settings->isYearLevelEditWindowOpen()) {
-                    return null;
-                }
-
-                $endsAt = $settings->year_level_edit_ends_at;
-                $endsAtLabel = $endsAt?->format('M d, Y g:i A');
-
-                return [
-                    'message' => $override
-                        ? 'Please update your year level on your Profile before you can vote. Your appeal was approved, but your year level still needs to be current.'
-                        : ($endsAtLabel
-                            ? "Please update your year level before {$endsAtLabel}. Accounts that miss this deadline will be disabled."
-                            : 'Please update your year level on your Profile before the deadline ends.'),
-                    'ends_at_label' => $override ? null : $endsAtLabel,
-                    'profile_url' => route('profile'),
-                ];
-            },
         ]);
     }
 }

@@ -165,7 +165,7 @@ function submit() {
                             class="rounded-xl border p-6 space-y-5"
                             style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
                         >
-                            <div>
+                            <div class="admin-form-heading rounded-xl px-4 py-3">
                                 <h2 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Candidate details</h2>
                                 <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">
                                     Update the basic information for this candidate.
@@ -259,7 +259,7 @@ function submit() {
                             class="rounded-xl border p-6 space-y-4"
                             style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
                         >
-                            <div>
+                            <div class="admin-form-heading rounded-xl px-4 py-3">
                                 <h2 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Advocacies &amp; Platform</h2>
                                 <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">
                                     Describe the candidate's key advocacies and election platform.
@@ -289,10 +289,10 @@ function submit() {
                             class="rounded-xl border p-6 space-y-4"
                             style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
                         >
-                            <div>
+                            <div class="admin-form-heading rounded-xl px-4 py-3">
                                 <h2 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Candidate Photo</h2>
                                 <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">
-                                    Replace or keep the existing photo. JPG, PNG or WebP · max 2 MB.
+                                    Replace or keep the existing photo. JPG, PNG or WebP · max 25 MB.
                                 </p>
                             </div>
 

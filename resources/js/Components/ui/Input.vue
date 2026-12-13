@@ -56,11 +56,12 @@ const emit = defineEmits(['update:modelValue']);
         :min="min"
         :max="max"
         :step="step"
+        :aria-invalid="error || undefined"
         :class="[
-            'flex h-9 w-full min-w-0 rounded-md border bg-white px-3 py-1 text-sm text-[var(--sscevs-black)] shadow-sm transition-colors placeholder:text-[var(--sscevs-muted)] focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50',
+            'sscevs-control flex h-9 w-full min-w-0 rounded-lg border bg-white px-3 py-1 text-sm text-[var(--sscevs-black)] placeholder:text-[var(--sscevs-muted)] disabled:cursor-not-allowed disabled:opacity-50',
             error
-                ? 'border-[hsl(0_84.2%_60.2%)] focus-visible:ring-[hsl(0_84.2%_60.2%)]'
-                : 'border-[var(--sscevs-border)] focus-visible:ring-[var(--sscevs-blue)] focus-visible:border-[var(--sscevs-blue)]',
+                ? 'border-[hsl(0_84.2%_60.2%)]'
+                : 'border-[var(--sscevs-border)]',
         ]"
         @input="emit('update:modelValue', $event.target.value)"
     />

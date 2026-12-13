@@ -15,6 +15,7 @@ import { useToast } from "@/composables/useToast";
 import { useClientPagination } from "@/composables/useClientPagination";
 
 const props = defineProps({
+    rolloverPreview: { type: Object, default: null },
     sections: { type: Array, default: () => [] },
     departments: {
         type: Array,
@@ -65,18 +66,9 @@ const props = defineProps({
             start_year: new Date().getFullYear(),
             end_year: new Date().getFullYear() + 1,
             label: "",
-            allow_year_level_edit: false,
-            year_level_edit_starts_at: "",
-            year_level_edit_ends_at: "",
-            year_level_edit_window_status: "off",
-            year_level_edit_window_status_label: "Year level updates off",
         }),
     },
     sscMembers: {
-        type: Array,
-        default: () => [],
-    },
-    galleryImages: {
         type: Array,
         default: () => [],
     },
@@ -104,7 +96,6 @@ const advancedTabs = [
     { id: "schoolYear", label: "School year" },
     { id: "uaManagement", label: "UA Management" },
     { id: "sscMembers", label: "SSC members" },
-    { id: "gallery", label: "Gallery" },
 ];
 
 const settingsView = ref("academic");
@@ -112,10 +103,9 @@ const activeTab = ref("departments");
 const activeAdvancedTab = ref("dtsRegistration");
 const advancedDropdownOpen = ref(false);
 const advancedDropdownRef = ref(null);
+const advancedToggle = ref(null);
 const sscMembersInput = ref(null);
 const pendingSscMemberPreviews = ref([]);
-const galleryInput = ref(null);
-const pendingGalleryPreviews = ref([]);
 
 const dtsRegistrationForm = useForm({
     is_enabled: props.dtsRegistration.is_enabled ?? false,
@@ -133,9 +123,6 @@ const uaManagementForm = useForm({
 const schoolYearForm = useForm({
     start_year: String(props.schoolYear.start_year ?? new Date().getFullYear()),
     end_year: String(props.schoolYear.end_year ?? new Date().getFullYear() + 1),
-    allow_year_level_edit: Boolean(props.schoolYear.allow_year_level_edit),
-    year_level_edit_starts_at: props.schoolYear.year_level_edit_starts_at ?? "",
-    year_level_edit_ends_at: props.schoolYear.year_level_edit_ends_at ?? "",
 });
 
 watch(
@@ -164,9 +151,6 @@ watch(
     (value) => {
         schoolYearForm.start_year = String(value.start_year ?? new Date().getFullYear());
         schoolYearForm.end_year = String(value.end_year ?? new Date().getFullYear() + 1);
-        schoolYearForm.allow_year_level_edit = Boolean(value.allow_year_level_edit);
-        schoolYearForm.year_level_edit_starts_at = value.year_level_edit_starts_at ?? "";
-        schoolYearForm.year_level_edit_ends_at = value.year_level_edit_ends_at ?? "";
     },
     { deep: true },
 );
@@ -176,8 +160,6 @@ const showEditDialog = ref(false);
 const showDeleteDialog = ref(false);
 const showDeleteAllSscDialog = ref(false);
 const deletingAllSscMembers = ref(false);
-const showDeleteAllGalleryDialog = ref(false);
-const deletingAllGalleryImages = ref(false);
 const editingItem = ref(null);
 const deletingItem = ref(null);
 
@@ -192,12 +174,9 @@ const courseForm = useForm({
     duration_years: "4",
 });
 const yearLevelForm = useForm({ name: "", sort_order: "" });
-const positionForm = useForm({ name: "", sort_order: "" });
+const positionForm = useForm({ name: "", sort_order: "", seats: 1 });
 const partylistForm = useForm({ name: "", acronym: "", description: "" });
 const sscMembersForm = useForm({
-    images: [],
-});
-const galleryForm = useForm({
     images: [],
 });
 
@@ -206,16 +185,12 @@ const advancedSettingsDescription = computed(() => {
         return "Upload and manage SSC member images.";
     }
 
-    if (activeAdvancedTab.value === "gallery") {
-        return "Upload gallery images for the Welcome page.";
-    }
-
     if (activeAdvancedTab.value === "dtsRegistration") {
         return "Schedule when voter registration opens and closes.";
     }
 
     if (activeAdvancedTab.value === "schoolYear") {
-        return "Set the current school year and the window when voters can update their year level.";
+        return "Preview graduates and advance the current school year.";
     }
 
     if (activeAdvancedTab.value === "uaManagement") {
@@ -227,13 +202,7 @@ const advancedSettingsDescription = computed(() => {
 
 const dtsRegistrationStatusLabel = computed(() => props.dtsRegistration.status_label ?? "Not scheduled");
 
-const yearLevelEditWindowStatusLabel = computed(
-    () => props.schoolYear.year_level_edit_window_status_label ?? "Not scheduled",
-);
 
-const yearLevelEditWindowStatus = computed(
-    () => props.schoolYear.year_level_edit_window_status ?? "off",
-);
 
 const departmentOptions = computed(() =>
     props.departments.map((item) => ({
@@ -373,6 +342,7 @@ function fillActiveForm(item) {
 
     positionForm.name = item.name;
     positionForm.sort_order = String(item.sort_order ?? "");
+    positionForm.seats = item.seats ?? 1;
     positionForm.clearErrors();
 }
 
@@ -519,6 +489,12 @@ function toggleAdvancedDropdown() {
     advancedDropdownOpen.value = !advancedDropdownOpen.value;
 }
 
+function dismissAdvancedDropdown() {
+    if (!advancedDropdownOpen.value) return;
+    advancedToggle.value?.focus();
+    advancedDropdownOpen.value = false;
+}
+
 function handleClickOutside(event) {
     if (
         advancedDropdownRef.value &&
@@ -542,7 +518,6 @@ onMounted(() => {
 onUnmounted(() => {
     document.removeEventListener("click", handleClickOutside);
     revokeSscMemberPreviews();
-    revokeGalleryPreviews();
 });
 
 function submitDtsRegistration() {
@@ -554,19 +529,22 @@ function submitDtsRegistration() {
     });
 }
 
-function submitSchoolYear() {
+const rolloverOpen = ref(false);
+
+function submitSchoolYear(confirmed = false) {
     schoolYearForm
         .transform((data) => ({
-            start_year: Number(data.start_year),
-            end_year: Number(data.end_year),
-            allow_year_level_edit: Boolean(data.allow_year_level_edit),
-            year_level_edit_starts_at: data.year_level_edit_starts_at || null,
-            year_level_edit_ends_at: data.year_level_edit_ends_at || null,
+            start_year: confirmed ? props.rolloverPreview.start_year : Number(data.start_year),
+            end_year: confirmed ? props.rolloverPreview.end_year : Number(data.end_year),
+            ...(confirmed ? { confirmed: true } : {}),
         }))
         .put("/settings/school-year", {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: () => switchAdvancedTab("schoolYear"),
+            onSuccess: (page) => {
+                switchAdvancedTab("schoolYear");
+                rolloverOpen.value = !!page.props.rolloverPreview;
+            },
             onError: () => handleError(schoolYearForm),
             onFinish: () => schoolYearForm.transform((data) => data),
         });
@@ -679,97 +657,6 @@ function confirmDeleteAllSscMembers() {
     });
 }
 
-function revokeGalleryPreviews() {
-    pendingGalleryPreviews.value.forEach((preview) => {
-        URL.revokeObjectURL(preview.url);
-    });
-    pendingGalleryPreviews.value = [];
-}
-
-function openGalleryPicker() {
-    galleryInput.value?.click();
-}
-
-function onGallerySelected(event) {
-    const files = Array.from(event.target.files || []);
-    if (!files.length) {
-        return;
-    }
-
-    revokeGalleryPreviews();
-    galleryForm.images = files;
-    pendingGalleryPreviews.value = files.map((file) => ({
-        name: file.name,
-        url: URL.createObjectURL(file),
-    }));
-}
-
-function clearPendingGallery() {
-    revokeGalleryPreviews();
-    galleryForm.reset();
-    galleryForm.clearErrors();
-
-    if (galleryInput.value) {
-        galleryInput.value.value = "";
-    }
-}
-
-function submitGallery() {
-    if (!galleryForm.images.length) {
-        toastError("No images selected", "Choose one or more images before saving.");
-        return;
-    }
-
-    galleryForm.post("/settings/gallery", {
-        forceFormData: true,
-        preserveScroll: true,
-        onSuccess: () => {
-            clearPendingGallery();
-        },
-        onError: () => handleError(galleryForm),
-    });
-}
-
-function deleteGalleryImage(imageId) {
-    router.delete(`/settings/gallery/${imageId}`, {
-        preserveScroll: true,
-        onError: () => {
-            toastError(
-                "Delete failed",
-                "Unable to remove this image. Please try again.",
-            );
-        },
-    });
-}
-
-function openDeleteAllGalleryDialog() {
-    showDeleteAllGalleryDialog.value = true;
-}
-
-function closeDeleteAllGalleryDialog() {
-    showDeleteAllGalleryDialog.value = false;
-}
-
-function confirmDeleteAllGalleryImages() {
-    deletingAllGalleryImages.value = true;
-
-    router.delete("/settings/gallery", {
-        preserveScroll: true,
-        onFinish: () => {
-            deletingAllGalleryImages.value = false;
-        },
-        onSuccess: () => {
-            closeDeleteAllGalleryDialog();
-        },
-        onError: () => {
-            toastError(
-                "Delete failed",
-                "Unable to remove all images. Please try again.",
-            );
-            closeDeleteAllGalleryDialog();
-        },
-    });
-}
 </script>
 
 <template>
@@ -787,7 +674,7 @@ function confirmDeleteAllGalleryImages() {
 
         <div class="w-full space-y-4">
             <div
-                class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                class="admin-section-heading flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
             >
                 <div>
                     <h2
@@ -856,40 +743,36 @@ function confirmDeleteAllGalleryImages() {
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <nav aria-label="Settings sections" class="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
                 <button
                     v-for="tab in tabs"
                     :key="tab.id"
                     type="button"
-                    class="rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
-                    :style="
-                        settingsView === 'academic' && activeTab === tab.id
-                            ? 'background-color: hsl(240 5.9% 10%); color: hsl(0 0% 98%);'
-                            : 'background-color: hsl(240 4.8% 95.9%); color: hsl(240 5.9% 10%);'
-                    "
+                    class="settings-nav-button"
+                    :aria-current="settingsView === 'academic' && activeTab === tab.id ? 'true' : undefined"
                     @click="switchTab(tab.id)"
                 >
                     {{ tab.label }}
                 </button>
 
-                <div ref="advancedDropdownRef" class="relative">
+                <div ref="advancedDropdownRef" class="relative ml-auto" @keydown.esc.stop="dismissAdvancedDropdown">
                     <button
+                        ref="advancedToggle"
                         type="button"
-                        class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
-                        :style="
-                            settingsView === 'advanced'
-                                ? 'background-color: hsl(240 5.9% 10%); color: hsl(0 0% 98%);'
-                                : 'background-color: hsl(240 4.8% 95.9%); color: hsl(240 5.9% 10%);'
-                        "
+                        class="settings-nav-button inline-flex items-center gap-2 border border-slate-200"
+                        :aria-expanded="advancedDropdownOpen"
+                        :aria-current="settingsView === 'advanced' ? 'true' : undefined"
+                        aria-controls="advanced-settings-options"
                         @click.stop="toggleAdvancedDropdown"
                     >
                         Advanced settings
                         <svg
-                            class="h-4 w-4 transition-transform"
+                            class="size-4 transition-transform motion-reduce:transition-none"
                             :class="advancedDropdownOpen ? 'rotate-180' : ''"
                             fill="none"
                             viewBox="0 0 24 24"
                             stroke="currentColor"
+                            aria-hidden="true"
                         >
                             <path
                                 stroke-linecap="round"
@@ -900,49 +783,32 @@ function confirmDeleteAllGalleryImages() {
                         </svg>
                     </button>
 
-                    <div
-                        v-if="advancedDropdownOpen"
-                        class="absolute left-0 top-full z-20 mt-1 min-w-[10rem] rounded-md border py-1 shadow-md"
-                        style="
-                            background-color: hsl(0 0% 100%);
-                            border-color: hsl(240 5.9% 90%);
-                        "
-                    >
-                        <button
-                            v-for="tab in advancedTabs"
-                            :key="tab.id"
-                            type="button"
-                            class="block w-full px-3 py-2 text-left text-sm transition-colors hover:bg-gray-50"
-                            :style="
-                                settingsView === 'advanced' &&
-                                activeAdvancedTab === tab.id
-                                    ? 'color: hsl(240 5.9% 10%); font-weight: 600;'
-                                    : 'color: hsl(240 3.8% 46.1%);'
-                            "
-                            @click="switchAdvancedTab(tab.id)"
-                        >
-                            {{ tab.label }}
-                        </button>
-                    </div>
+                    <Transition name="settings-dropdown">
+                        <div id="advanced-settings-options" v-show="advancedDropdownOpen"
+                            class="absolute right-0 top-full z-20 mt-2 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg shadow-slate-950/10">
+                            <button v-for="tab in advancedTabs" :key="tab.id" type="button"
+                                class="settings-nav-button settings-dropdown-option block w-full text-left"
+                                :aria-current="settingsView === 'advanced' && activeAdvancedTab === tab.id ? 'true' : undefined"
+                                @click="dismissAdvancedDropdown(); switchAdvancedTab(tab.id)">
+                                {{ tab.label }}
+                            </button>
+                        </div>
+                    </Transition>
                 </div>
 
-                <template v-if="settingsView === 'advanced'">
+                <div v-if="settingsView === 'advanced'" class="flex w-full flex-wrap gap-1.5 border-t border-slate-100 pt-2">
                     <button
                         v-for="tab in advancedTabs"
                         :key="`active-${tab.id}`"
                         type="button"
-                        class="rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
-                        :style="
-                            activeAdvancedTab === tab.id
-                                ? 'background-color: hsl(240 5.9% 10%); color: hsl(0 0% 98%);'
-                                : 'background-color: hsl(240 4.8% 95.9%); color: hsl(240 5.9% 10%);'
-                        "
+                        class="settings-nav-button"
+                        :aria-current="activeAdvancedTab === tab.id ? 'true' : undefined"
                         @click="switchAdvancedTab(tab.id)"
                     >
                         {{ tab.label }}
                     </button>
-                </template>
-            </div>
+                </div>
+            </nav>
 <template
                 v-if="
                     settingsView === 'advanced' &&
@@ -1114,138 +980,7 @@ function confirmDeleteAllGalleryImages() {
                             School year
                         </h3>
                         <p class="text-sm" style="color: hsl(240 3.8% 46.1%)">
-                            Years left is course duration minus year level. Expiry is
-                            the school-year end year plus those remaining years. Saving
-                            a new school year recalculates every voter.
-                        </p>
-                    </div>
-
-                    <div
-                        class="rounded-lg border px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-                        style="
-                            border-color: hsl(240 5.9% 90%);
-                            background-color: hsl(240 4.8% 98%);
-                        "
-                    >
-                        <div class="space-y-1 min-w-0">
-                            <p
-                                class="text-sm font-medium"
-                                style="color: hsl(240 10% 3.9%)"
-                            >
-                                Allow voters to update year level
-                            </p>
-                            <p class="text-xs" style="color: hsl(240 3.8% 46.1%)">
-                                When enabled, voters can change their year level on
-                                their profile once per school year during the dates
-                                you set below. Voters who miss the deadline will have
-                                their accounts disabled.
-                            </p>
-                        </div>
-                        <div class="flex items-center gap-3 shrink-0">
-                            <Label
-                                html-for="allow-year-level-edit"
-                                class="text-sm font-medium"
-                            >
-                                {{
-                                    schoolYearForm.allow_year_level_edit
-                                        ? "Enabled"
-                                        : "Disabled"
-                                }}
-                            </Label>
-                            <Switch
-                                id="allow-year-level-edit"
-                                v-model="schoolYearForm.allow_year_level_edit"
-                            />
-                        </div>
-                    </div>
-
-                    <div
-                        class="rounded-lg border px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
-                        style="
-                            border-color: hsl(240 5.9% 90%);
-                            background-color: hsl(240 4.8% 98%);
-                        "
-                    >
-                        <p
-                            class="text-sm font-medium"
-                            style="color: hsl(240 10% 3.9%)"
-                        >
-                            Year level update window
-                        </p>
-                        <span
-                            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                            :style="
-                                yearLevelEditWindowStatus === 'open'
-                                    ? {
-                                          background: 'hsl(142 76% 92%)',
-                                          color: 'hsl(142 71% 25%)',
-                                      }
-                                    : yearLevelEditWindowStatus === 'ended'
-                                      ? {
-                                            background: 'hsl(0 84% 94%)',
-                                            color: 'hsl(0 72% 35%)',
-                                        }
-                                      : yearLevelEditWindowStatus === 'upcoming'
-                                        ? {
-                                              background: 'hsl(221 83% 94%)',
-                                              color: 'hsl(221 83% 35%)',
-                                          }
-                                        : {
-                                              background: 'hsl(240 4.8% 95.9%)',
-                                              color: 'hsl(240 5.9% 10%)',
-                                          }
-                            "
-                        >
-                            {{ yearLevelEditWindowStatusLabel }}
-                        </span>
-                    </div>
-
-                    <div
-                        class="rounded-lg border p-4 space-y-4"
-                        :class="schoolYearForm.allow_year_level_edit ? '' : 'opacity-60'"
-                        style="
-                            border-color: hsl(240 5.9% 90%);
-                            background-color: hsl(240 4.8% 98%);
-                        "
-                    >
-                        <div class="grid gap-4 sm:grid-cols-2">
-                            <div class="space-y-1.5">
-                                <Label html-for="year-level-edit-starts">
-                                    Year level updates start
-                                </Label>
-                                <Input
-                                    id="year-level-edit-starts"
-                                    v-model="schoolYearForm.year_level_edit_starts_at"
-                                    type="datetime-local"
-                                    :disabled="!schoolYearForm.allow_year_level_edit"
-                                    :error="!!schoolYearForm.errors.year_level_edit_starts_at"
-                                />
-                                <InputError
-                                    :message="schoolYearForm.errors.year_level_edit_starts_at"
-                                />
-                            </div>
-                            <div class="space-y-1.5">
-                                <Label html-for="year-level-edit-ends">
-                                    Year level updates end
-                                </Label>
-                                <Input
-                                    id="year-level-edit-ends"
-                                    v-model="schoolYearForm.year_level_edit_ends_at"
-                                    type="datetime-local"
-                                    :disabled="!schoolYearForm.allow_year_level_edit"
-                                    :error="!!schoolYearForm.errors.year_level_edit_ends_at"
-                                />
-                                <InputError
-                                    :message="schoolYearForm.errors.year_level_edit_ends_at"
-                                />
-                            </div>
-                        </div>
-                        <p class="text-xs" style="color: hsl(240 3.8% 46.1%)">
-                            When you change the school year, set a new update window.
-                            Voters see a reminder in the top bar until this deadline.
-                            After it ends, accounts that did not update are disabled
-                            and can only open the Disabled account page after login.
-                            Review those voters on the Disabled Accounts page.
+                            Preview final-year students based on their course duration before advancing the school year.
                         </p>
                     </div>
 
@@ -1321,12 +1056,12 @@ function confirmDeleteAllGalleryImages() {
                         <Button
                             type="button"
                             :disabled="schoolYearForm.processing"
-                            @click="submitSchoolYear"
+                            @click="submitSchoolYear()"
                         >
                             {{
                                 schoolYearForm.processing
                                     ? "Saving..."
-                                    : "Save school year"
+                                    : "Review school year"
                             }}
                         </Button>
                     </div>
@@ -1726,215 +1461,6 @@ function confirmDeleteAllGalleryImages() {
                             "
                         >
                             No SSC member images saved yet.
-                        </div>
-                    </div>
-                </div>
-            </template>
-
-            <template
-                v-if="
-                    settingsView === 'advanced' &&
-                    activeAdvancedTab === 'gallery'
-                "
-            >
-                <div
-                    class="rounded-xl border p-6 space-y-6"
-                    style="
-                        background-color: hsl(0 0% 100%);
-                        border-color: hsl(240 5.9% 90%);
-                    "
-                >
-                    <div class="space-y-1">
-                        <h3
-                            class="text-base font-semibold"
-                            style="color: hsl(240 10% 3.9%)"
-                        >
-                            Gallery
-                        </h3>
-                        <p
-                            class="text-sm"
-                            style="color: hsl(240 3.8% 46.1%)"
-                        >
-                            Upload multiple gallery images. You can add, remove,
-                            or clear all images anytime.
-                        </p>
-                    </div>
-
-                    <div class="space-y-3">
-                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                            <div>
-                                <p
-                                    class="text-sm font-medium"
-                                    style="color: hsl(240 10% 3.9%)"
-                                >
-                                    Upload images
-                                </p>
-                                <p
-                                    class="text-xs mt-0.5"
-                                    style="color: hsl(240 3.8% 46.1%)"
-                                >
-                                    JPG, PNG, or WebP up to 5MB each.
-                                </p>
-                            </div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                @click="openGalleryPicker"
-                            >
-                                Choose images
-                            </Button>
-                        </div>
-
-                        <input
-                            ref="galleryInput"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            multiple
-                            class="hidden"
-                            @change="onGallerySelected"
-                        />
-
-                        <InputError :message="galleryForm.errors.images" />
-
-                        <div
-                            v-if="pendingGalleryPreviews.length"
-                            class="space-y-3"
-                        >
-                            <p
-                                class="text-sm font-medium"
-                                style="color: hsl(240 10% 3.9%)"
-                            >
-                                Selected images ({{ pendingGalleryPreviews.length }})
-                            </p>
-                            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                                <div
-                                    v-for="preview in pendingGalleryPreviews"
-                                    :key="preview.url"
-                                    class="overflow-hidden rounded-lg border"
-                                    style="border-color: hsl(240 5.9% 90%)"
-                                >
-                                    <div
-                                        class="flex aspect-[3/4] items-center justify-center p-2"
-                                        style="background-color: hsl(240 4.8% 98%)"
-                                    >
-                                        <img
-                                            :src="preview.url"
-                                            :alt="preview.name"
-                                            class="max-h-full max-w-full object-contain"
-                                        />
-                                    </div>
-                                    <p
-                                        class="truncate px-2 py-1.5 text-xs"
-                                        style="color: hsl(240 3.8% 46.1%)"
-                                    >
-                                        {{ preview.name }}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap justify-end gap-2">
-                            <Button
-                                v-if="pendingGalleryPreviews.length"
-                                type="button"
-                                variant="outline"
-                                @click="clearPendingGallery"
-                            >
-                                Clear selection
-                            </Button>
-                            <Button
-                                type="button"
-                                :disabled="
-                                    galleryForm.processing ||
-                                    !pendingGalleryPreviews.length
-                                "
-                                @click="submitGallery"
-                            >
-                                {{
-                                    galleryForm.processing
-                                        ? "Saving..."
-                                        : "Save images"
-                                }}
-                            </Button>
-                        </div>
-                    </div>
-
-                    <div class="space-y-3">
-                        <div class="flex items-center justify-between gap-3">
-                            <p
-                                class="text-sm font-medium"
-                                style="color: hsl(240 10% 3.9%)"
-                            >
-                                Saved images
-                            </p>
-                            <div class="flex items-center gap-2">
-                                <span
-                                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-                                    style="
-                                        background-color: hsl(240 4.8% 95.9%);
-                                        color: hsl(240 5.9% 10%);
-                                    "
-                                >
-                                    {{ galleryImages.length }}
-                                </span>
-                                <Button
-                                    v-if="galleryImages.length"
-                                    type="button"
-                                    variant="destructive"
-                                    size="sm"
-                                    @click="openDeleteAllGalleryDialog"
-                                >
-                                    Delete all
-                                </Button>
-                            </div>
-                        </div>
-
-                        <div
-                            v-if="galleryImages.length"
-                            class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"
-                        >
-                            <div
-                                v-for="image in galleryImages"
-                                :key="image.id"
-                                class="group relative overflow-hidden rounded-lg border"
-                                style="border-color: hsl(240 5.9% 90%)"
-                            >
-                                <div
-                                    class="flex aspect-[3/4] items-center justify-center p-2"
-                                    style="background-color: hsl(240 4.8% 98%)"
-                                >
-                                    <img
-                                        :src="image.image_url"
-                                        alt="Gallery image"
-                                        class="max-h-full max-w-full object-contain"
-                                    />
-                                </div>
-                                <button
-                                    type="button"
-                                    class="absolute top-2 right-2 rounded-md px-2 py-1 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 sm:opacity-100"
-                                    style="background-color: hsl(0 72% 51%)"
-                                    @click="deleteGalleryImage(image.id)"
-                                >
-                                    Remove
-                                </button>
-                                <p
-                                    class="px-2 py-1.5 text-xs"
-                                    style="color: hsl(240 3.8% 46.1%)"
-                                >
-                                    {{ image.created_at }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div
-                            v-else
-                            class="rounded-lg border border-dashed px-4 py-8 text-center text-sm"
-                            style="
-                                border-color: hsl(240 5.9% 90%);
-                                color: hsl(240 3.8% 46.1%);
-                            "
-                        >
-                            No gallery images saved yet.
                         </div>
                     </div>
                 </div>
@@ -2381,6 +1907,7 @@ function confirmDeleteAllGalleryImages() {
                                         style="color: hsl(240 10% 3.9%)"
                                     >
                                         {{ item.name }}
+                                        <span v-if="item.seats === 2" class="ml-2 rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-900">2 seats</span>
                                     </td>
                                     <td
                                         class="px-4 py-3 align-middle"
@@ -2667,6 +2194,17 @@ function confirmDeleteAllGalleryImages() {
                         </p>
                         <InputError :message="positionForm.errors.sort_order" />
                     </div>
+                    <div class="space-y-1.5">
+                        <Label html-for="create-position-seats">Number of seats</Label>
+                        <select id="create-position-seats" v-model.number="positionForm.seats"
+                            class="sscevs-control h-10 w-full rounded-lg border bg-white px-3 text-sm"
+                            aria-describedby="create-position-seats-help" :aria-invalid="!!positionForm.errors.seats">
+                            <option :value="1">1 seat</option>
+                            <option :value="2">2 seats</option>
+                        </select>
+                        <p id="create-position-seats-help" class="text-xs text-slate-600">Choose 2 seats when this position elects two candidates.</p>
+                        <InputError :message="positionForm.errors.seats" />
+                    </div>
                 </template>
             </form>
 
@@ -2897,6 +2435,17 @@ function confirmDeleteAllGalleryImages() {
                         />
                         <InputError :message="positionForm.errors.sort_order" />
                     </div>
+                    <div class="space-y-1.5">
+                        <Label html-for="edit-position-seats">Number of seats</Label>
+                        <select id="edit-position-seats" v-model.number="positionForm.seats"
+                            class="sscevs-control h-10 w-full rounded-lg border bg-white px-3 text-sm"
+                            aria-describedby="edit-position-seats-help" :aria-invalid="!!positionForm.errors.seats">
+                            <option :value="1">1 seat</option>
+                            <option :value="2">2 seats</option>
+                        </select>
+                        <p id="edit-position-seats-help" class="text-xs text-slate-600">Choose 2 seats when this position elects two candidates.</p>
+                        <InputError :message="positionForm.errors.seats" />
+                    </div>
                 </template>
 
                 <div class="flex justify-end gap-2 pt-2">
@@ -2986,42 +2535,85 @@ function confirmDeleteAllGalleryImages() {
             </div>
         </Dialog>
 
-        <Dialog
-            :show="showDeleteAllGalleryDialog"
-            title="Delete all gallery images"
-            description="This action cannot be undone."
-            @close="closeDeleteAllGalleryDialog"
-        >
-            <p class="text-sm mb-6" style="color: hsl(240 3.8% 46.1%)">
-                Are you sure you want to delete all
-                <span class="font-medium" style="color: hsl(240 10% 3.9%)">{{
-                    galleryImages.length
-                }}</span>
-                saved gallery images?
-            </p>
-
-            <div class="flex justify-end gap-2">
-                <Button
-                    type="button"
-                    variant="outline"
-                    :disabled="deletingAllGalleryImages"
-                    @click="closeDeleteAllGalleryDialog"
-                >
-                    Cancel
-                </Button>
-                <Button
-                    type="button"
-                    variant="destructive"
-                    :disabled="deletingAllGalleryImages"
-                    @click="confirmDeleteAllGalleryImages"
-                >
-                    {{
-                        deletingAllGalleryImages
-                            ? "Deleting..."
-                            : "Delete all images"
-                    }}
-                </Button>
+        <Dialog :show="rolloverOpen && !!rolloverPreview" title="Review school-year rollover" wide
+            :persistent="schoolYearForm.processing" @close="rolloverOpen = false">
+            <div v-if="rolloverPreview" class="space-y-4">
+                <p class="text-sm font-semibold text-slate-900">{{ rolloverPreview.from }} → {{ rolloverPreview.to }}</p>
+                <p class="text-sm">{{ rolloverPreview.graduates.length }} account(s) will be marked Graduated.</p>
+                <ul v-if="rolloverPreview.graduates.length" class="max-h-64 divide-y overflow-auto rounded-lg border px-4 text-sm">
+                    <li v-for="voter in rolloverPreview.graduates" :key="voter.id" class="py-2">
+                        <strong>{{ voter.name }}</strong> · {{ voter.student_id }}
+                        <div>{{ voter.course }} · {{ voter.duration }} years · {{ voter.year_level }}</div>
+                    </li>
+                </ul>
+                <details v-if="rolloverPreview.review.length" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+                    <summary class="cursor-pointer font-semibold">{{ rolloverPreview.review.length }} accounts need review</summary>
+                    <ul class="mt-2 max-h-48 space-y-2 overflow-auto">
+                        <li v-for="voter in rolloverPreview.review" :key="voter.id">
+                            <strong>{{ voter.name }}</strong> · {{ voter.student_id }} · {{ voter.reason }}
+                        </li>
+                    </ul>
+                </details>
+                <InputError :message="schoolYearForm.errors.start_year" />
             </div>
+            <template #footer>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <Button variant="outline" :disabled="schoolYearForm.processing" @click="rolloverOpen = false">Cancel</Button>
+                    <Button variant="navy" :disabled="schoolYearForm.processing" @click="submitSchoolYear(true)">Confirm school year</Button>
+                </div>
+            </template>
         </Dialog>
     </AppLayout>
 </template>
+
+<style scoped>
+.settings-nav-button {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.875rem;
+    border-radius: 0.625rem;
+    color: #334155;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.settings-nav-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    background-color: #eaf2ff;
+    color: #173560;
+}
+
+.settings-nav-button[aria-current="true"] {
+    background-color: #173560;
+    color: #fff;
+    box-shadow: 0 3px 8px -4px rgb(23 53 96 / 0.65);
+}
+
+.settings-nav-button[aria-current="true"]:hover {
+    background-color: #21477c;
+}
+
+.settings-dropdown-option[aria-current="true"] {
+    background-color: #dbeafe;
+    color: #173560;
+    box-shadow: none;
+}
+
+.settings-dropdown-enter-active,
+.settings-dropdown-leave-active {
+    transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.settings-dropdown-enter-from,
+.settings-dropdown-leave-to {
+    opacity: 0;
+    transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .settings-dropdown-enter-active,
+    .settings-dropdown-leave-active {
+        transition: none;
+    }
+}
+</style>

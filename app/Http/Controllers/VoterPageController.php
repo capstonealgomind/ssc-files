@@ -43,6 +43,7 @@ class VoterPageController extends Controller
                         : null,
                     'votes'          => $votes->map(fn (Vote $v) => [
                         'position_id' => $v->position_id,
+                        'candidate_id' => $v->candidate_id,
                         'position'    => $v->position?->name,
                         'candidate'   => $v->candidate?->name,
                     ])->values()->all(),
@@ -145,17 +146,9 @@ class VoterPageController extends Controller
             : 0.0;
 
         $winners = collect($positions)
-            ->filter(fn (array $position) => ($position['total_votes'] ?? 0) > 0)
-            ->map(function (array $position) {
-                $winner = collect($position['candidates'])
-                    ->first(fn (array $candidate) => ($candidate['show_trophy'] ?? false)
-                        || (($candidate['is_leader'] ?? false) && ($candidate['votes'] ?? 0) > 0));
-
-                if (! $winner) {
-                    return null;
-                }
-
-                return [
+            ->flatMap(fn (array $position) => \App\Support\PositionWinners::fromStandings($position)
+                ->map(fn (array $winner) => [
+                    'candidate_id' => $winner['id'],
                     'position_id' => $position['id'],
                     'position_name' => $position['name'],
                     'candidate_name' => $winner['name'],
@@ -165,11 +158,18 @@ class VoterPageController extends Controller
                     'department_color_hex' => $winner['department_color_hex'],
                     'votes' => $winner['votes'],
                     'percentage' => $winner['percentage'],
-                ];
-            })
-            ->filter()
+                ]))
             ->values()
             ->all();
+
+        $winningIds = array_column($winners, 'candidate_id');
+        foreach ($positions as &$position) {
+            foreach ($position['candidates'] as &$candidate) {
+                $candidate['show_trophy'] = in_array($candidate['id'], $winningIds, true);
+            }
+            unset($candidate);
+        }
+        unset($position);
 
         return [
             'summary' => [
@@ -181,6 +181,7 @@ class VoterPageController extends Controller
                 'total_votes' => (int) collect($positions)->sum('total_votes'),
             ],
             'winners' => $winners,
+            'tied_positions' => \App\Support\PositionWinners::tiedPositions($positions),
             'positions' => $positions,
         ];
     }
@@ -195,7 +196,7 @@ class VoterPageController extends Controller
 
         $candidates = Candidate::query()
             ->where('election_id', $election->id)
-            ->with(['position:id,name,sort_order', 'partylist:id,name,acronym', 'department:id,name,color'])
+            ->with(['position', 'partylist:id,name,acronym', 'department:id,name,color'])
             ->get()
             ->groupBy('position_id');
 
@@ -256,6 +257,7 @@ class VoterPageController extends Controller
                     'id' => (int) $positionId,
                     'name' => $positionName,
                     'sort_order' => $sortOrder,
+                    'seats' => $position?->seats ?? 1,
                     'total_votes' => $totalVotes,
                     'candidates' => $rows->values()->all(),
                 ];

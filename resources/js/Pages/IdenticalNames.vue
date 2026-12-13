@@ -61,7 +61,7 @@ function differenceLabel(distance) {
         </template>
 
         <div class="space-y-4">
-            <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="admin-section-heading flex flex-wrap items-start justify-between gap-3">
                 <p class="max-w-3xl text-sm" style="color: hsl(240 3.8% 46.1%);">
                     These accounts use names that are almost the same, with only one or two letters different.
                     One person could be trying to register twice and vote more than once.

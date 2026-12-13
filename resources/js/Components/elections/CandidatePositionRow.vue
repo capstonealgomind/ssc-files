@@ -11,6 +11,8 @@ defineProps({
         type: Boolean,
         default: false,
     },
+    selectionLimit: { type: Number, default: 1 },
+    selectedCount: { type: Number, default: 0 },
     showPlatform: {
         type: Boolean,
         default: false,
@@ -34,18 +36,23 @@ function onCarouselScroll() {
 
 <template>
     <div>
-        <div class="flex items-center justify-between gap-2 mb-2">
-            <p class="text-xs font-semibold uppercase tracking-wide" :style="labelStyle">
+        <div class="mb-2 flex items-baseline justify-between gap-3 border-b border-slate-200 pb-2">
+            <p class="min-w-0 text-base font-semibold [overflow-wrap:anywhere]" :style="labelStyle">
                 {{ group.position }}
             </p>
             <p
                 v-if="group.candidates.length > 1"
-                class="text-[10px] font-medium md:hidden"
+                class="shrink-0 text-xs font-medium md:hidden"
                 style="color: hsl(240 3.8% 46.1%);"
             >
                 Swipe to browse
             </p>
         </div>
+
+        <p v-if="selectable" class="mb-1 text-xs text-slate-600" aria-live="polite">
+            {{ selectedCount }} of {{ selectionLimit }} selected.
+            <span v-if="selectionLimit > 1 && selectedCount === selectionLimit">Tap a selected candidate to change your choices.</span>
+        </p>
 
         <!-- Mobile: horizontal swipe carousel per position -->
         <div

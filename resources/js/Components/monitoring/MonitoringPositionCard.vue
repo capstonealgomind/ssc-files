@@ -4,37 +4,37 @@ defineProps({
         type: Object,
         required: true,
     },
+    anonymous: { type: Boolean, default: false },
 });
 </script>
 
 <template>
     <div
-        class="rounded-xl border overflow-hidden sscevs-panel"
-        style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
+        class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
     >
         <div
-            class="flex items-center justify-between px-4 py-3 border-b"
-            style="border-color: hsl(240 5.9% 90%); background-color: hsl(240 4.8% 98%);"
+            class="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-4"
         >
-            <h3 class="text-sm font-semibold" style="color: hsl(262 83% 35%);">
+            <h3 class="text-sm font-semibold tracking-tight text-blue-900 [overflow-wrap:anywhere]">
                 {{ position.name }}
             </h3>
             <span
                 class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium tabular-nums"
                 style="background-color: hsl(240 4.8% 95.9%); color: hsl(240 5.9% 10%);"
             >
-                {{ position.total_votes }}
+                {{ position.total_votes.toLocaleString() }} {{ position.total_votes === 1 ? 'vote' : 'votes' }}
             </span>
         </div>
 
-        <div class="divide-y" style="divide-color: hsl(240 5.9% 94%);">
+        <div class="divide-y divide-slate-100">
             <div
-                v-for="candidate in position.candidates"
-                :key="candidate.id"
+                v-for="(candidate, index) in position.candidates"
+                :key="anonymous ? index : candidate.id"
                 class="px-4 py-3"
             >
                 <div class="flex items-start justify-between gap-3 mb-2">
-                    <div class="flex items-start gap-2 min-w-0">
+                    <span v-if="anonymous" class="text-sm font-semibold text-slate-900">Rank {{ candidate.rank }}</span>
+                    <div v-else class="flex items-start gap-2 min-w-0">
                         <svg
                             v-if="candidate.show_trophy"
                             class="h-4 w-4 shrink-0 mt-0.5"
@@ -50,17 +50,17 @@ defineProps({
                             class="w-4 shrink-0"
                             aria-hidden="true"
                         />
-                        <p class="text-sm leading-snug min-w-0">
+                        <p class="min-w-0 text-sm leading-snug [overflow-wrap:anywhere]">
                             <span class="font-semibold" style="color: hsl(240 10% 3.9%);">
                                 {{ candidate.name }}
                             </span>
-                            <span class="font-normal" style="color: hsl(240 3.8% 46.1%);">
-                                ({{ candidate.partylist_label }})
+                            <span v-if="candidate.partylist_name || candidate.partylist_label" class="block text-xs text-slate-600">
+                                {{ candidate.partylist_name || candidate.partylist_label }}
                             </span>
                         </p>
                     </div>
                     <p class="text-sm font-medium shrink-0 tabular-nums" style="color: hsl(240 10% 3.9%);">
-                        {{ candidate.votes }} ({{ candidate.percentage }}%)
+                        {{ candidate.votes.toLocaleString() }} ({{ candidate.percentage }}%)
                     </p>
                 </div>
 
@@ -72,9 +72,9 @@ defineProps({
                         class="h-full rounded-full transition-all duration-500"
                         :style="{
                             width: `${candidate.percentage}%`,
-                            backgroundColor: candidate.is_leader
-                                ? 'hsl(262 83% 58%)'
-                                : 'hsl(240 5.9% 82%)',
+                            backgroundColor: (anonymous ? candidate.rank === 1 : candidate.is_leader)
+                                ? '#173560'
+                                : '#94a3b8',
                         }"
                     />
                 </div>

@@ -26,9 +26,10 @@ class VoteController extends Controller
 
         $voter->markExpiredIfNeeded();
 
-        if (! $voter->is_verified || $voter->isExpired() || $voter->isIdenticalNameFlagged()) {
+        if ($voter->isGraduated() || ! $voter->is_verified || $voter->isExpired() || $voter->isIdenticalNameFlagged()) {
             return Inertia::render('VoterElections', [
                 'verified' => false,
+                'graduated' => $voter->isGraduated(),
                 'elections' => [],
             ]);
         }
@@ -56,7 +57,7 @@ class VoteController extends Controller
             ->whereIn('status', [Election::STATUS_ACTIVE, Election::STATUS_SCHEDULED])
             ->with([
                 'candidates' => fn ($q) => $q
-                    ->with(['position:id,name', 'department:id,name,acronym,color', 'course:id,name', 'partylist:id,name,acronym'])
+                    ->with(['position', 'department:id,name,acronym,color', 'course:id,name', 'partylist:id,name,acronym'])
                     ->orderBy('position_id'),
             ])
             ->orderByDesc('voting_starts_at')
@@ -100,12 +101,14 @@ class VoteController extends Controller
                         'name' => $c->name,
                         'position_id' => $c->position_id,
                         'position' => $c->position?->name,
+                        'position_seats' => $c->position?->seats ?? 1,
                         'department' => $c->department?->name,
                         'department_acronym' => $c->department?->acronym,
                         'department_color' => $c->department?->color,
                         'department_color_hex' => Department::colorHex($c->department?->color),
                         'course' => $c->course?->name,
                         'partylist_id' => $c->partylist_id,
+                        'partylist_name' => $c->partylist?->name,
                         'partylist_label' => $c->partylist_id
                             ? ($c->partylist?->acronym ?: $c->partylist?->name)
                             : 'Independent',
@@ -133,15 +136,19 @@ class VoteController extends Controller
             abort(403);
         }
 
-        if ($voter->mustUpdateYearLevelBeforeVoting()) {
+        if ($voter->hasOfficialRosterRestriction()) {
+            throw ValidationException::withMessages(['ballot' => \App\Models\User::OFFICIAL_ROSTER_ACCESS_MESSAGE]);
+        }
+
+        if ($voter->isGraduated()) {
             throw ValidationException::withMessages([
-                'ballot' => 'Please update your year level on your Profile before you can vote.',
+                'ballot' => 'Graduated voters are no longer eligible to vote.',
             ]);
         }
 
-        if ($voter->markDisabledIfNeeded() || $voter->isDisabled()) {
+        if ($voter->isDisabled()) {
             throw ValidationException::withMessages([
-                'ballot' => 'Your voter account is disabled. Please update your year level when an administrator reopens the update window.',
+                'ballot' => 'Your voter account is disabled. Contact the election administrator for review.',
             ]);
         }
 
@@ -172,40 +179,38 @@ class VoteController extends Controller
         $validated = $request->validate([
             'selections' => ['required', 'array', 'min:1'],
             'selections.*.position_id' => ['required', 'integer', 'exists:positions,id'],
-            'selections.*.candidate_id' => ['required', 'integer', 'exists:candidates,id'],
+            'selections.*.candidate_id' => ['required', 'integer', 'distinct', 'exists:candidates,id'],
         ]);
 
         $selections = collect($validated['selections']);
 
-        $positionIds = $election->candidates()
-            ->pluck('position_id')
-            ->unique()
-            ->filter()
-            ->values();
+        $positions = $election->candidates()
+            ->with('position')
+            ->get(['id', 'position_id'])
+            ->groupBy('position_id');
 
-        if ($positionIds->isEmpty()) {
+        if ($positions->isEmpty()) {
             throw ValidationException::withMessages([
                 'ballot' => 'This election has no positions available for voting.',
             ]);
         }
 
-        if ($selections->count() !== $positionIds->count()) {
+        $selectedByPosition = $selections->groupBy('position_id');
+        if ($selectedByPosition->keys()->diff($positions->keys())->isNotEmpty()) {
             throw ValidationException::withMessages([
-                'ballot' => 'Please select a candidate for every position before submitting.',
+                'ballot' => 'One or more selected positions are invalid for this election.',
             ]);
         }
 
-        $selectedPositionIds = $selections->pluck('position_id')->unique();
-        if ($selectedPositionIds->count() !== $positionIds->count()) {
-            throw ValidationException::withMessages([
-                'ballot' => 'You may only vote once per position.',
-            ]);
-        }
-
-        if ($positionIds->diff($selectedPositionIds)->isNotEmpty()) {
-            throw ValidationException::withMessages([
-                'ballot' => 'Please select a candidate for every position before submitting.',
-            ]);
+        foreach ($positions as $positionId => $positionCandidates) {
+            $position = $positionCandidates->first()->position;
+            $required = min($position->seats ?? 1, $positionCandidates->count());
+            if (($selectedByPosition->get($positionId)?->count() ?? 0) !== $required) {
+                $label = $required === 1 ? 'candidate' : 'different candidates';
+                throw ValidationException::withMessages([
+                    'ballot' => "Select {$required} {$label} for {$position->name}.",
+                ]);
+            }
         }
 
         $existingVotes = Vote::query()
@@ -263,13 +268,24 @@ class VoteController extends Controller
             ->values()
             ->all();
 
-        $submission = BallotSubmission::create([
+        $submission = \Illuminate\Support\Facades\DB::transaction(function () use ($voter, $election, $normalizedSelections) {
+            $locked = \App\Models\User::query()->lockForUpdate()->findOrFail($voter->id);
+            if ($locked->hasOfficialRosterRestriction()) {
+                throw ValidationException::withMessages(['ballot' => \App\Models\User::OFFICIAL_ROSTER_ACCESS_MESSAGE]);
+            }
+            if ($locked->isGraduated()) {
+                throw ValidationException::withMessages(['ballot' => 'Graduated voters are no longer eligible to vote.']);
+            }
+
+            return BallotSubmission::firstOrCreate([
             'user_id' => $voter->id,
             'election_id' => $election->id,
+            ], [
             'selections' => $normalizedSelections,
             'status' => BallotSubmission::STATUS_PENDING,
             'queued_at' => now(),
-        ]);
+            ]);
+        });
 
         return $this->queueBallotSubmission($submission);
     }

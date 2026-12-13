@@ -76,9 +76,9 @@ onMounted(scrollToBottom);
             </div>
         </template>
 
-        <div class="flex flex-col flex-1 min-h-0 h-full lg:m-4 lg:rounded-xl lg:border lg:overflow-hidden"
+        <div class="flex h-full min-h-0 flex-1 flex-col lg:m-6 lg:overflow-hidden lg:rounded-2xl lg:border lg:shadow-sm"
             style="background:#fff; border-color:hsl(240 5.9% 90%);">
-            <div class="hidden lg:flex px-4 py-3 border-b shrink-0 items-center gap-2"
+            <div class="hidden shrink-0 items-center gap-3 border-b px-5 py-4 lg:flex"
                 style="border-color:hsl(240 5.9% 90%); background:linear-gradient(135deg, hsl(221 83% 98%) 0%, #fff 100%);">
                 <div class="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
                     style="background:hsl(221 83% 53%); color:#fff;">

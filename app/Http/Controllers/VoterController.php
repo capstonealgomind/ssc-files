@@ -498,6 +498,7 @@ class VoterController extends Controller
             'email_verified'      => (bool) $u->email_verified_at,
             'is_expired'          => $u->isExpired(),
             'is_disabled'         => $u->isDisabled(),
+            'graduation'          => $u->graduation,
             'identical_name_flagged' => $u->isIdenticalNameFlagged(),
             'fraud_review_flagged' => (bool) $u->fraud_review_flagged,
             'fraud_review_checks' => $u->fraud_review_checks ?? [],

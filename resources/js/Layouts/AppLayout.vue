@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import VoterInactivityModal from '@/Components/VoterInactivityModal.vue';
 import HeaderSearch from '@/Components/HeaderSearch.vue';
@@ -21,7 +21,6 @@ const user = computed(() => page.props.auth.user);
 const isVoter = computed(() => user.value?.role === 'voter');
 const isAdmin = computed(() => user.value?.role === 'admin');
 const isCommittee = computed(() => user.value?.role === 'committee');
-const yearLevelUpdateNotice = computed(() => page.props.yearLevelUpdateNotice);
 const showDevSupport = computed(() => isAdmin.value || isCommittee.value);
 const developerSupportEmail = 'devs.support@gmail.com';
 const emailCopied = ref(false);
@@ -72,6 +71,7 @@ const showLogoutDialog = ref(false);
 const loggingOut = ref(false);
 
 const sidebarOpen = ref(false);
+const studentMore = ref(null);
 const sidebarCollapsed = ref(false);
 const userMenuOpen = ref(false);
 const userMenuRef = ref(null);
@@ -109,6 +109,7 @@ function syncSidebarToViewport() {
 
     // Drawer should never stay open once we hit desktop layout.
     sidebarOpen.value = false;
+    studentMore.value?.close();
 
     if (!sidebarAutoMode.value) {
         return;
@@ -256,6 +257,11 @@ const navItems = computed(() => {
                 icon: megaphoneIcon,
             },
             {
+                title: 'Live Standing',
+                href: '/live-standing',
+                icon: pageIcons.monitoring,
+            },
+            {
                 title: 'Help & Support',
                 href: '/help',
                 icon: `<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" /></svg>`,
@@ -363,9 +369,37 @@ const navItems = computed(() => {
     return items;
 });
 
+const adminNavGroups = [
+    { title: 'Election operations', links: ['/dashboard', '/elections', '/candidates', '/monitoring', '/reports'] },
+    { title: 'Student records & support', links: ['/voters', '/official-student-records', '/disabled-accounts', '/reactivation-requests', '/support'] },
+    { title: 'Administration', links: ['/announcements/manage', '/accounts', '/permissions', '/settings', '/system'] },
+];
+
+const navigation = computed(() => {
+    if (!isAdmin.value) return navItems.value;
+
+    return adminNavGroups.flatMap(({ title, links }) => links.filter(href =>
+        href !== '/disabled-accounts' || page.props.hasDisabledVoters,
+    ).map((href, index) => ({
+        ...navItems.value.find((item) => item.href === href),
+        groupTitle: index === 0 ? title : null,
+    })));
+});
+
 function isActive(href) {
-    return page.url === href || page.url.startsWith(href + '/');
+    const path = page.url.split(/[?#]/, 1)[0];
+    if (isVoter.value && href === '/my-votes' && path.startsWith('/ballot-receipt/')) return true;
+    return path === href || path.startsWith(href + '/');
 }
+
+const studentPrimaryLinks = ['/dashboard', '/elections', '/my-votes', '/results'];
+const studentBottomItems = computed(() => navItems.value.filter(item => studentPrimaryLinks.includes(item.href)));
+const studentMoreItems = computed(() => navItems.value.filter(item => !studentPrimaryLinks.includes(item.href)));
+const studentMoreActive = computed(() => isActive('/profile') || studentMoreItems.value.some(item => isActive(item.href)));
+
+watch(showWarning, (visible) => {
+    if (visible) studentMore.value?.close();
+});
 
 function openLogoutDialog() {
     closeUserMenu();
@@ -395,7 +429,7 @@ function getInitials(name) {
 </script>
 
 <template>
-    <div class="sscevs-app flex h-screen overflow-hidden">
+    <div class="sscevs-app flex h-screen overflow-hidden" :class="{ 'student-portal': isVoter, 'admin-portal': isAdmin }">
 
         <!-- Mobile overlay -->
         <div
@@ -410,6 +444,7 @@ function getInitials(name) {
             :class="[
                 'sscevs-sidebar fixed inset-y-0 left-0 z-50 flex flex-col shrink-0 transition-[width,transform] duration-300 ease-in-out overflow-hidden',
                 'lg:static lg:inset-auto',
+                isVoter ? 'max-lg:hidden' : '',
                 sidebarOpen ? 'sidebar-drawer-open' : 'sidebar-drawer-closed',
                 sidebarCollapsed ? 'sidebar-collapsed' : 'sidebar-expanded',
             ]"
@@ -465,41 +500,46 @@ function getInitials(name) {
             </div>
 
             <!-- Navigation -->
-            <nav class="flex-1 min-h-0 px-1.5 sm:px-2 py-3 sm:py-4 space-y-0.5 sm:space-y-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+            <nav aria-label="Main navigation" class="flex-1 min-h-0 px-1.5 sm:px-2 py-3 sm:py-4 space-y-0.5 sm:space-y-1 overflow-y-auto overflow-x-hidden overscroll-contain">
                 <p
+                    v-if="!isAdmin"
                     class="mb-2 text-[clamp(0.65rem,1.2vw,0.75rem)] font-medium uppercase tracking-wider whitespace-nowrap transition-all duration-300 overflow-hidden sidebar-text-muted"
                     :class="sidebarCollapsed ? 'px-0 h-0 opacity-0 mb-0' : 'px-2 h-auto opacity-100'"
                 >
                     Platform
                 </p>
 
-                <Link
-                    v-for="item in navItems"
-                    :key="item.href"
-                    :href="item.href"
-                    class="sidebar-nav-link sidebar-nav-item flex items-center gap-2.5 sm:gap-3 py-2 text-[clamp(0.75rem,1.4vw,0.875rem)] font-medium rounded-md relative group min-w-0"
-                    :class="[
-                        isActive(item.href) ? 'sidebar-nav-active' : '',
-                        sidebarCollapsed ? 'px-2 sm:px-3 justify-center' : 'px-2.5 sm:px-3',
-                    ]"
-                    @click="sidebarOpen = false"
-                >
-                    <span class="h-4 w-4 shrink-0" v-html="item.icon" />
-
-                    <span
-                        class="min-w-0 truncate transition-all duration-300 overflow-hidden"
-                        :class="sidebarCollapsed ? 'w-0 opacity-0' : 'flex-1 opacity-100'"
+                <template v-for="item in navigation" :key="item.href">
+                    <p v-if="item.groupTitle && !sidebarCollapsed" class="admin-nav-heading">
+                        {{ item.groupTitle }}
+                    </p>
+                    <Link
+                        :href="item.href"
+                        class="sidebar-nav-link sidebar-nav-item flex items-center gap-2.5 sm:gap-3 py-2 text-[clamp(0.75rem,1.4vw,0.875rem)] font-medium rounded-md relative group min-w-0"
+                        :class="[
+                            isActive(item.href) ? 'sidebar-nav-active' : '',
+                            sidebarCollapsed ? 'px-2 sm:px-3 justify-center' : 'px-2.5 sm:px-3',
+                        ]"
+                        :aria-current="isActive(item.href) ? 'page' : undefined"
+                        @click="sidebarOpen = false"
                     >
-                        {{ item.title }}
-                    </span>
+                        <span class="h-4 w-4 shrink-0" v-html="item.icon" />
 
-                    <span
-                        v-if="sidebarCollapsed"
-                        class="sidebar-tooltip absolute left-full ml-2 px-2 py-1 text-xs font-medium rounded-md whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50 shadow-md"
-                    >
-                        {{ item.title }}
-                    </span>
-                </Link>
+                        <span
+                            class="min-w-0 truncate transition-all duration-300 overflow-hidden"
+                            :class="sidebarCollapsed ? 'w-0 opacity-0' : 'flex-1 opacity-100'"
+                        >
+                            {{ item.title }}
+                        </span>
+
+                        <span
+                            v-if="sidebarCollapsed"
+                            class="sidebar-tooltip absolute left-full ml-2 px-2 py-1 text-xs font-medium rounded-md whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50 shadow-md"
+                        >
+                            {{ item.title }}
+                        </span>
+                    </Link>
+                </template>
             </nav>
 
             <!-- User info at bottom -->
@@ -628,6 +668,7 @@ function getInitials(name) {
 
                 <button
                     class="app-header-btn p-2 rounded-md transition-colors flex items-center justify-center shrink-0"
+                    :class="{ 'max-lg:hidden': isVoter }"
                     style="color: hsl(240 3.8% 46.1%);"
                     :title="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
                     @click="toggleSidebar"
@@ -752,30 +793,54 @@ function getInitials(name) {
                 </div>
             </header>
 
-            <div
-                v-if="isVoter && yearLevelUpdateNotice"
-                class="shrink-0 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b"
-                style="background: hsl(38 92% 94%); border-color: hsl(38 90% 82%);"
-            >
-                <p class="text-xs sm:text-sm font-medium leading-snug" style="color: hsl(32 80% 28%);">
-                    {{ yearLevelUpdateNotice.message }}
-                </p>
-                <Link
-                    :href="yearLevelUpdateNotice.profile_url || '/profile'"
-                    class="inline-flex items-center justify-center shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold"
-                    style="background: hsl(32 80% 32%); color: #fff;"
-                >
-                    Update year level
-                </Link>
-            </div>
-
             <main
                 class="app-main flex-1 min-h-0 min-w-0"
-                :class="mainFlush ? 'p-0 overflow-hidden flex flex-col' : 'overflow-y-auto overflow-x-auto p-3 sm:p-4 lg:p-5'"
+                :class="mainFlush
+                    ? 'p-0 overflow-hidden flex flex-col'
+                    : ['overflow-y-auto overflow-x-auto p-3 sm:p-4 lg:p-5', { 'student-page': isVoter, 'admin-page': isAdmin }]"
             >
                 <slot />
             </main>
+
+            <nav v-if="isVoter" aria-label="Student navigation" class="student-bottom-nav lg:hidden">
+                <Link v-for="item in studentBottomItems" :key="item.href" :href="item.href"
+                    class="student-bottom-item" :aria-current="isActive(item.href) ? 'page' : undefined">
+                    <span class="student-bottom-icon" aria-hidden="true" v-html="item.icon" />
+                    {{ item.href === '/dashboard' ? 'Home' : item.title }}
+                </Link>
+                <button type="button" class="student-bottom-item" aria-haspopup="dialog" aria-controls="student-more-menu"
+                    :class="{ 'student-bottom-active': studentMoreActive }" @click="studentMore?.showModal()">
+                    <span class="student-bottom-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="19" cy="12" r="1.75" /></svg>
+                    </span>
+                    More
+                </button>
+            </nav>
         </div>
+
+        <dialog v-if="isVoter" id="student-more-menu" ref="studentMore" class="student-more-menu"
+            aria-labelledby="student-more-title" @click.self="studentMore?.close()">
+            <div class="p-4 sm:p-5">
+                <div class="mb-3 flex items-center justify-between gap-4">
+                    <h2 id="student-more-title" class="text-lg font-semibold tracking-tight text-slate-950">More</h2>
+                    <Button variant="ghost" autofocus @click="studentMore?.close()">Close</Button>
+                </div>
+                <nav aria-label="More student pages" class="grid gap-1">
+                    <Link v-for="item in studentMoreItems" :key="item.href" :href="item.href" class="student-more-link"
+                        :aria-current="isActive(item.href) ? 'page' : undefined" @click="studentMore?.close()">
+                        <span class="size-5 shrink-0" aria-hidden="true" v-html="item.icon" />
+                        {{ item.title }}
+                    </Link>
+                    <Link href="/profile" class="student-more-link" :aria-current="isActive('/profile') ? 'page' : undefined"
+                        @click="studentMore?.close()">
+                        <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="12" cy="8" r="3" /><path d="M5 20v-2a7 7 0 0 1 14 0v2" />
+                        </svg>
+                        My Profile
+                    </Link>
+                </nav>
+            </div>
+        </dialog>
 
         <Dialog
             :show="showLogoutDialog"

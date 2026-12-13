@@ -98,6 +98,38 @@ class Election extends Model
         return $this->votingPhase() === 'open';
     }
 
+    public function canRevealStandings(): bool
+    {
+        return $this->status !== self::STATUS_DRAFT && $this->votingPhase() === 'closed';
+    }
+
+    public static function anonymousStandings(array $positions): array
+    {
+        return array_map(function (array $position) {
+            $rank = 0;
+            $previousVotes = null;
+            $rows = [];
+            foreach (array_values($position['candidates']) as $index => $candidate) {
+                if ($previousVotes !== $candidate['votes']) {
+                    $rank = $index + 1;
+                    $previousVotes = $candidate['votes'];
+                }
+                $rows[] = [
+                    'rank' => $rank,
+                    'votes' => $candidate['votes'],
+                    'percentage' => $candidate['percentage'],
+                ];
+            }
+
+            return [
+                'id' => $position['id'],
+                'name' => $position['name'],
+                'total_votes' => $position['total_votes'],
+                'candidates' => $rows,
+            ];
+        }, $positions);
+    }
+
     public function scopeEligibleForVoters($query)
     {
         return $query->whereIn('status', [self::STATUS_ACTIVE, self::STATUS_SCHEDULED]);

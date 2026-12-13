@@ -107,7 +107,7 @@ function isSelected(ticketId) {
         </template>
 
         <div
-            class="flex flex-col lg:flex-row flex-1 min-h-0 h-full lg:m-4 lg:rounded-xl lg:border lg:overflow-hidden"
+            class="flex h-full min-h-0 flex-1 flex-col lg:m-6 lg:flex-row lg:overflow-hidden lg:rounded-2xl lg:border lg:shadow-sm"
             style="background:#fff; border-color:hsl(240 5.9% 90%);"
         >
             <!-- Ticket list -->
@@ -116,9 +116,9 @@ function isSelected(ticketId) {
                 style="border-color:hsl(240 5.9% 90%);"
                 :class="isMobileChat ? 'hidden lg:flex' : 'flex flex-1 lg:flex-none'"
             >
-                <div class="p-4 border-b shrink-0" style="border-color:hsl(240 5.9% 90%);">
+                <div class="student-panel-header shrink-0 border-b p-4 sm:p-5" style="border-color:hsl(240 5.9% 90%);">
                     <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-semibold" style="color:hsl(240 10% 3.9%);">My Tickets</h2>
+                        <h2 class="text-base font-semibold tracking-tight text-slate-950">My Tickets</h2>
                         <Button type="button" class="text-xs px-3 py-1.5 h-auto" @click="openCreateDialog">
                             New Ticket
                         </Button>

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, reactive, onMounted, onUnmounted } from 'vue';
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Dialog from '@/Components/ui/Dialog.vue';
 import LottieAnimation from '@/Components/LottieAnimation.vue';
@@ -9,6 +9,7 @@ import { usePdfDownload } from '@/composables/usePdfDownload';
 
 const props = defineProps({
     verified:  { type: Boolean, required: true },
+    graduated: { type: Boolean, default: false },
     elections: { type: Array,   default: () => [] },
 });
 
@@ -75,16 +76,31 @@ function cancelBallot(electionId) {
     selections[electionId] = {};
 }
 
-function selectCandidate(electionId, positionId, candidateId) {
-    if (!selections[electionId]) selections[electionId] = {};
-    selections[electionId][positionId] = candidateId;
+function requiredSelections(group) {
+    return Math.min(group.seats, group.candidates.length);
+}
+
+function selectedCandidateIds(electionId, group) {
+    return selections[electionId]?.[group.position_id] ?? [];
+}
+
+function selectCandidate(electionId, group, candidateId) {
+    const selected = selectedCandidateIds(electionId, group);
+    const limit = requiredSelections(group);
+    if (limit === 1) {
+        selections[electionId][group.position_id] = [candidateId];
+    } else if (selected.includes(candidateId)) {
+        selections[electionId][group.position_id] = selected.filter(id => id !== candidateId);
+    } else if (selected.length < limit) {
+        selections[electionId][group.position_id] = [...selected, candidateId];
+    }
 }
 
 function groupByPosition(candidates) {
     return candidates.reduce((acc, c) => {
         const key = c.position_id ?? 'unassigned';
         if (!acc[key]) {
-            acc[key] = { position_id: c.position_id, position: c.position ?? 'Unassigned', candidates: [] };
+            acc[key] = { position_id: c.position_id, position: c.position ?? 'Unassigned', seats: c.position_seats ?? 1, candidates: [] };
         }
         acc[key].candidates.push(c);
         return acc;
@@ -95,14 +111,11 @@ function positionGroups(election) {
     return Object.values(groupByPosition(election.candidates));
 }
 
-function isSelected(electionId, positionId, candidateId) {
-    return selections[electionId]?.[positionId] === candidateId;
-}
-
 function ballotComplete(election) {
     const groups = positionGroups(election);
-    if (groups.length === 0) return false;
-    return groups.every(g => selections[election.id]?.[g.position_id]);
+    return groups.length > 0 && groups.every(group =>
+        selectedCandidateIds(election.id, group).length === requiredSelections(group),
+    );
 }
 
 const submitForm = useForm({ selections: [] });
@@ -234,10 +247,12 @@ function isProcessingElection(election) {
 
 function submitBallot(election) {
     const groups = positionGroups(election);
-    submitForm.selections = groups.map(g => ({
-        position_id: g.position_id,
-        candidate_id: selections[election.id][g.position_id],
-    }));
+    submitForm.selections = groups.flatMap(group =>
+        selectedCandidateIds(election.id, group).map(candidateId => ({
+            position_id: group.position_id,
+            candidate_id: candidateId,
+        })),
+    );
     submitForm.post(`/elections/${election.id}/cast-vote`, {
         preserveScroll: true,
         preserveState: true,
@@ -322,7 +337,13 @@ onUnmounted(() => {
             <h1 class="text-base font-semibold" style="color:hsl(240 10% 3.9%);">Elections</h1>
         </template>
 
-        <div v-if="!verified" class="flex flex-col items-center justify-center py-20 text-center">
+        <section v-if="graduated" class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 class="text-lg font-semibold">Graduated</h2>
+            <p class="mt-2 text-sm text-slate-600">Graduated students are no longer eligible to vote. Previous ballots and receipts are in My Votes.</p>
+            <Link href="/my-votes" class="mt-3 inline-flex text-sm font-semibold text-blue-800 underline">View My Votes</Link>
+        </section>
+
+        <div v-else-if="!verified" class="flex flex-col items-center justify-center py-20 text-center">
             <div class="h-16 w-16 rounded-full flex items-center justify-center mb-4"
                 style="background:hsl(38 92% 94%);">
                 <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"
@@ -360,12 +381,12 @@ onUnmounted(() => {
             </div>
 
             <div v-for="election in elections" :key="election.id"
-                class="rounded-lg border overflow-x-clip" style="border-color:hsl(240 5.9% 90%); background:#fff;">
-                <div class="px-5 py-4 border-b flex flex-col sm:flex-row sm:items-center gap-3"
+                class="student-panel overflow-x-clip">
+                <div class="student-panel-header flex flex-col gap-4 rounded-t-2xl border-b px-4 py-5 sm:flex-row sm:items-center sm:px-6"
                     style="border-color:hsl(240 5.9% 90%);">
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <h2 class="text-base font-semibold" style="color:hsl(240 10% 3.9%);">{{ election.title }}</h2>
+                            <h2 class="text-xl font-semibold tracking-tight text-slate-950 [overflow-wrap:anywhere]">{{ election.title }}</h2>
                             <span class="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full"
                                 :style="{ background: statusStyle(election.status).bg, color: statusStyle(election.status).color }">
                                 <span class="h-1.5 w-1.5 rounded-full"
@@ -403,7 +424,7 @@ onUnmounted(() => {
                     </div>
                     <div class="flex items-center gap-2 shrink-0 flex-wrap">
                         <button v-if="election.can_vote && !ballotMode[election.id] && !isProcessingElection(election)"
-                            class="px-3 py-1.5 rounded text-xs font-semibold text-white transition-opacity"
+                            class="min-h-11 rounded-lg px-4 text-sm font-semibold text-white transition-opacity"
                             style="background:hsl(221 83% 53%);"
                             @mouseenter="$event.currentTarget.style.opacity='0.9'"
                             @mouseleave="$event.currentTarget.style.opacity='1'"
@@ -540,7 +561,7 @@ onUnmounted(() => {
                     >
                         <div
                             v-for="vote in election.user_votes"
-                            :key="vote.position_id"
+                            :key="vote.candidate_id"
                             class="rounded border px-3 py-2"
                             style="border-color:hsl(262 40% 88%); background:#fff;"
                         >
@@ -555,7 +576,7 @@ onUnmounted(() => {
                     <div class="flex items-center justify-between mb-4">
                         <div>
                             <p class="text-sm font-semibold" style="color:hsl(240 10% 3.9%);">Cast Your Ballot</p>
-                            <p class="text-xs mt-0.5" style="color:hsl(240 3.8% 46.1%);">Select one candidate per position. Review carefully — votes cannot be changed.</p>
+                            <p class="text-xs mt-0.5" style="color:hsl(240 3.8% 46.1%);">Select the number of candidates shown for each position. Review carefully before submitting.</p>
                         </div>
                         <button class="text-xs font-medium px-2 py-1 rounded" style="color:hsl(240 3.8% 46.1%);"
                             @click="cancelBallot(election.id)">Cancel</button>
@@ -573,8 +594,10 @@ onUnmounted(() => {
                             :group="group"
                             selectable
                             :label-style="{ color: 'hsl(221 83% 35%)' }"
-                            :is-selected="(candidateId) => isSelected(election.id, group.position_id, candidateId)"
-                            @select="selectCandidate(election.id, group.position_id, $event)"
+                            :selection-limit="requiredSelections(group)"
+                            :selected-count="selectedCandidateIds(election.id, group).length"
+                            :is-selected="(candidateId) => selectedCandidateIds(election.id, group).includes(candidateId)"
+                            @select="selectCandidate(election.id, group, $event)"
                         />
                     </div>
 
@@ -628,7 +651,7 @@ onUnmounted(() => {
                     >
                         <span class="shrink-0" style="color:hsl(240 3.8% 46.1%);">{{ group.position }}</span>
                         <span class="font-medium text-right break-words" style="color:hsl(240 10% 3.9%);">
-                            {{ confirmElection.candidates.find(c => c.id === selections[confirmElection.id][group.position_id])?.name }}
+                            {{ group.candidates.filter(candidate => selectedCandidateIds(confirmElection.id, group).includes(candidate.id)).map(candidate => candidate.name).join(", ") }}
                         </span>
                     </div>
                 </div>

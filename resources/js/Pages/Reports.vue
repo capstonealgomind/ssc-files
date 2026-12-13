@@ -301,7 +301,7 @@ async function confirmExport() {
         </template>
 
         <div class="w-full space-y-5">
-            <div class="rounded-xl border sscevs-panel p-4 sm:p-5" style="border-color: hsl(240 5.9% 90%); background: #fff;">
+            <div class="admin-section-heading rounded-xl border sscevs-panel p-4 sm:p-5" style="border-color: hsl(240 5.9% 90%); background: #fff;">
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div class="min-w-0">
                         <h2 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">

@@ -17,7 +17,7 @@ const { downloadPdf, downloading } = usePdfDownload();
             <h1 class="text-base font-semibold" style="color:hsl(240 10% 3.9%);">Ballot Receipt</h1>
         </template>
 
-        <div class="w-full max-w-2xl mx-auto space-y-4">
+        <div class="mx-auto w-full max-w-2xl space-y-5">
             <!-- Success banner -->
             <div class="rounded-lg border px-3 py-3 sm:px-4 text-sm flex items-start sm:items-center gap-2"
                 style="border-color:hsl(142 76% 80%); background:hsl(142 76% 94%); color:hsl(142 71% 25%);">
@@ -28,7 +28,7 @@ const { downloadPdf, downloading } = usePdfDownload();
             </div>
 
             <!-- Receipt card -->
-            <div id="ballot-receipt" class="rounded-xl border overflow-hidden shadow-sm"
+            <div id="ballot-receipt" class="student-panel overflow-hidden"
                 style="border-color:hsl(240 5.9% 90%); background:#fff;">
                 <!-- Header -->
                 <div class="px-4 py-4 sm:px-6 sm:py-5 text-center border-b" style="border-color:hsl(240 5.9% 90%); background:hsl(221 83% 98%);">

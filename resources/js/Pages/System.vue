@@ -265,11 +265,11 @@ onUnmounted(() => {
 
         <div class="w-full space-y-5">
             <div
-                class="rounded-xl border overflow-hidden"
+                class="sscevs-panel rounded-2xl border overflow-hidden"
                 style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
             >
                 <div
-                    class="flex flex-wrap gap-1 border-b px-2 pt-2"
+                    class="flex flex-wrap gap-2 border-b px-3 pt-3 sm:px-5"
                     style="border-color: hsl(240 5.9% 90%); background-color: hsl(240 4.8% 98%);"
                 >
                     <button

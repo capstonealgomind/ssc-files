@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Button from '@/Components/ui/Button.vue';
@@ -32,7 +32,7 @@ const props = defineProps({
     },
 });
 
-const { error: toastError } = useToast();
+const { success: toastSuccess, error: toastError } = useToast();
 
 const form = useForm({
     election_id: '',
@@ -45,8 +45,10 @@ const form = useForm({
     photo: null,
 });
 
+const photoInput = ref(null);
 const photoPreview = ref(null);
 const isDragging = ref(false);
+const partylistSelectKey = ref(0);
 
 const electionOptions = computed(() =>
     props.elections.map((item) => ({
@@ -98,13 +100,20 @@ function handleDrop(event) {
 
 function removePhoto() {
     form.photo = null;
+    if (photoInput.value) photoInput.value.value = '';
     if (photoPreview.value) {
         URL.revokeObjectURL(photoPreview.value);
         photoPreview.value = null;
     }
 }
 
+onBeforeUnmount(removePhoto);
+
 function submit() {
+    if (form.processing) return;
+
+    const electionId = form.election_id;
+
     form
         .transform((data) => {
             const payload = { ...data };
@@ -113,6 +122,13 @@ function submit() {
         })
         .post('/candidates', {
             forceFormData: true,
+            onSuccess: () => {
+                form.reset();
+                form.election_id = electionId;
+                partylistSelectKey.value++;
+                removePhoto();
+                toastSuccess('Candidate added successfully!');
+            },
             onError: () => {
                 toastError(
                     'Action failed',
@@ -155,7 +171,7 @@ function submit() {
                             class="rounded-xl border p-6 space-y-5"
                             style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
                         >
-                            <div>
+                            <div class="admin-form-heading rounded-xl px-4 py-3">
                                 <h2 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Candidate details</h2>
                                 <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">
                                     Basic information about the candidate.
@@ -231,6 +247,7 @@ function submit() {
                                     <Label html-for="partylist">Partylist</Label>
                                     <Select
                                         id="partylist"
+                                        :key="partylistSelectKey"
                                         v-model="form.partylist_id"
                                         :options="partylistOptions"
                                         placeholder="Select partylist"
@@ -249,7 +266,7 @@ function submit() {
                             class="rounded-xl border p-6 space-y-4"
                             style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
                         >
-                            <div>
+                            <div class="admin-form-heading rounded-xl px-4 py-3">
                                 <h2 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Advocacies &amp; Platform</h2>
                                 <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">
                                     Describe the candidate's key advocacies and election platform.
@@ -279,10 +296,10 @@ function submit() {
                             class="rounded-xl border p-6 space-y-4"
                             style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
                         >
-                            <div>
+                            <div class="admin-form-heading rounded-xl px-4 py-3">
                                 <h2 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Candidate Photo</h2>
                                 <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">
-                                    Upload a photo (optional). JPG, PNG or WebP · max 2 MB.
+                                    Upload a photo (optional). JPG, PNG or WebP · max 25 MB.
                                 </p>
                             </div>
 
@@ -331,6 +348,7 @@ function submit() {
 
                             <input
                                 id="photo"
+                                ref="photoInput"
                                 type="file"
                                 accept="image/jpeg,image/png,image/webp"
                                 class="sr-only"

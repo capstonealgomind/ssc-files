@@ -9,6 +9,7 @@ import Pagination from '@/Components/ui/Pagination.vue';
 import VoterHoverCard from '@/Components/VoterHoverCard.vue';
 import { useToast } from '@/composables/useToast';
 import { useClientPagination } from '@/composables/useClientPagination';
+import { formatStudentIdForDisplay } from '@/formatStudentIdForDisplay';
 
 const props = defineProps({
     sections: { type: Array, default: () => [] },
@@ -58,34 +59,6 @@ function riskLevel(score) {
     return              { label: 'CRITICAL',     dot: 'hsl(0 84% 60%)',   bg: 'hsl(0 84% 94%)',   text: 'hsl(0 62% 35%)' };
 }
 
-function schoolYearBadge(voter) {
-    if (typeof voter?.school_year_updated !== 'boolean') {
-        return null;
-    }
-
-    const yearLabel = voter.school_year_label ? ` for ${voter.school_year_label}` : '';
-
-    if (voter.school_year_updated) {
-        return {
-            label: 'Updated',
-            bg: 'hsl(142 76% 94%)',
-            text: 'hsl(142 71% 29%)',
-            title: `Year level confirmed${yearLabel}`,
-        };
-    }
-
-    if (!voter.is_verified) {
-        return null;
-    }
-
-    return {
-        label: 'Outdated',
-        bg: 'hsl(38 92% 94%)',
-        text: 'hsl(38 62% 30%)',
-        title: `Year level not updated${yearLabel}`,
-    };
-}
-
 function avatarVotingTitle(voter) {
     const status = voter?.voting?.status;
     if (status === 'voted') {
@@ -107,7 +80,7 @@ function avatarVotingTitle(voter) {
 const counts = computed(() => ({
     all:      props.voters.length,
     pending:  props.voters.filter(v => !v.is_verified && v.email_verified && !v.fraud_review_flagged).length,
-    verified: props.voters.filter(v => v.is_verified).length,
+    verified: props.voters.filter(v => v.is_verified && !v.graduation).length,
     flagged:  props.voters.filter(v => v.fraud_review_flagged || v.fraud_score < 20 || v.identical_name_flagged).length,
 }));
 
@@ -178,7 +151,8 @@ const filtered = computed(() => {
     let list = props.voters;
 
     if (activeTab.value === 'pending')  list = list.filter(v => !v.is_verified && v.email_verified && !v.fraud_review_flagged);
-    if (activeTab.value === 'verified') list = list.filter(v => v.is_verified);
+    if (activeTab.value === 'verified') list = list.filter(v => v.is_verified && !v.graduation);
+    if (activeTab.value === 'graduated') list = list.filter(v => v.graduation);
     if (activeTab.value === 'flagged')  list = list.filter(v => v.fraud_review_flagged || v.fraud_score < 20 || v.identical_name_flagged);
 
     if (riskFilter.value) {
@@ -329,6 +303,10 @@ watch(filteredIds, (ids) => {
 });
 
 const statCards = computed(() => [
+    {
+        id: 'graduated', label: 'Graduated', count: props.voters.filter(voter => voter.graduation).length,
+        icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="m3 9 9-4 9 4-9 4-9-4Zm4 2v5c3 2 7 2 10 0v-5"/>',
+    },
     {
         id: 'all', label: 'Total Voters', count: counts.value.all,
         icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
@@ -506,9 +484,9 @@ onUnmounted(() => {
             <!-- ── Stat cards ─────────────────────────────────────────────── -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div v-for="card in statCards" :key="card.id"
-                    class="rounded-lg border p-4 cursor-pointer transition-all flex items-center gap-4"
+                    class="sscevs-panel flex min-w-0 cursor-pointer flex-col items-start gap-3 rounded-xl border p-4 transition-colors sm:flex-row sm:items-center"
                     :style="activeTab === card.id
-                        ? 'border-color:hsl(240 5.9% 70%); background:#fff;'
+                        ? 'border-color:#6686b5; background:#eef4fd;'
                         : 'border-color:hsl(240 5.9% 90%); background:#fff;'"
                     @click="activeTab = card.id">
 
@@ -780,7 +758,7 @@ onUnmounted(() => {
                                             </div>
                                             <div class="min-w-0">
                                                 <p class="font-medium truncate hover:underline" style="color:hsl(240 10% 3.9%);">{{ voter.name }}</p>
-                                                <p class="text-xs font-mono" style="color:hsl(240 3.8% 46.1%);">{{ voter.student_id_number }}</p>
+                                                <p class="text-xs font-mono" style="color:hsl(240 3.8% 46.1%);">{{ formatStudentIdForDisplay(voter.student_id_number) }}</p>
                                                 <p v-if="voter.official_record_removed" class="text-xs font-medium text-destructive">Official record removed · Review needed</p>
                                             </div>
                                         </div>
@@ -806,21 +784,13 @@ onUnmounted(() => {
 
                                 <!-- Course -->
                                 <td class="px-4 py-3 max-w-[14rem]">
-                                    <span class="block truncate text-xs" :title="voter.course || ''" style="color:hsl(240 10% 3.9%);">{{ voter.course || '—' }}</span>
+                                    <span class="block truncate text-xs" :title="voter.graduation?.course || voter.course || ''" style="color:hsl(240 10% 3.9%);">{{ voter.graduation?.course || voter.course || '-' }}</span>
                                 </td>
 
                                 <!-- Year -->
                                 <td class="px-4 py-3 whitespace-nowrap">
                                     <div class="flex flex-col items-start gap-1">
-                                        <span class="text-xs" style="color:hsl(240 10% 3.9%);">{{ voter.year_level || '—' }}</span>
-                                        <span
-                                            v-if="schoolYearBadge(voter)"
-                                            class="text-[10px] font-semibold px-1.5 py-0.5 rounded"
-                                            :style="{ backgroundColor: schoolYearBadge(voter).bg, color: schoolYearBadge(voter).text }"
-                                            :title="schoolYearBadge(voter).title"
-                                        >
-                                            {{ schoolYearBadge(voter).label }}
-                                        </span>
+                                        <span class="text-xs" style="color:hsl(240 10% 3.9%);">{{ voter.graduation?.year_level || voter.year_level || '-' }}</span>
                                     </div>
                                 </td>
 
@@ -856,7 +826,10 @@ onUnmounted(() => {
 
                                 <!-- Status -->
                                 <td class="px-4 py-3">
-                                    <span v-if="voter.identical_name_flagged || voter.fraud_review_flagged"
+                                    <span v-if="voter.graduation" class="rounded bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-900">
+                                        Graduated · {{ voter.graduation.start_year }}–{{ voter.graduation.end_year }}
+                                    </span>
+                                    <span v-else-if="voter.identical_name_flagged || voter.fraud_review_flagged"
                                         class="text-xs font-medium px-1.5 py-0.5 rounded"
                                         style="background:hsl(25 95% 94%); color:hsl(25 75% 30%);">
                                         Flagged

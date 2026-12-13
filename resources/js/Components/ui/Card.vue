@@ -9,7 +9,7 @@ defineProps({
 
 <template>
     <div
-        :class="['sscevs-panel rounded-xl border', $props.class]"
+        :class="['sscevs-panel sscevs-surface rounded-2xl border', $props.class]"
     >
         <slot />
     </div>

@@ -91,6 +91,7 @@ class User extends Authenticatable
             'fraud_score'       => 'integer',
             'otp_attempts'      => 'integer',
             'year_level_updated_school_year_start' => 'integer',
+            'graduation' => 'array',
         ];
     }
 
@@ -121,6 +122,12 @@ class User extends Authenticatable
 
     public function currentYearLevelAppeal(): ?YearLevelAppeal
     {
+        if ($this->isDisabled()) {
+            return $this->yearLevelAppeals()
+                ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [YearLevelAppeal::STATUS_PENDING])
+                ->latest('id')->first();
+        }
+
         $startYear = (int) SchoolYearSetting::current()->start_year;
 
         if ($this->relationLoaded('yearLevelAppeals')) {
@@ -220,6 +227,21 @@ class User extends Authenticatable
         return (bool) $this->is_disabled;
     }
 
+    public function isGraduated(): bool
+    {
+        return $this->graduation !== null;
+    }
+
+    public const OFFICIAL_ROSTER_ACCESS_MESSAGE = 'Your voter account is no longer available because your student record is no longer on the official list. If you believe this is a mistake, please contact the election administrator.';
+
+    public function hasOfficialRosterRestriction(): bool
+    {
+        $id = OfficialStudentRecord::studentId($this->student_id_number ?? '');
+
+        return $this->role === 'voter' && ($this->official_roster_restricted_at !== null
+            || ($id !== '' && (OfficialStudentRecord::findByStudentId($id)?->removed_at !== null)));
+    }
+
     public function isIdenticalNameFlagged(): bool
     {
         return (bool) $this->identical_name_flagged;
@@ -251,60 +273,16 @@ class User extends Authenticatable
 
     public function hasUpdatedYearLevelThisSchoolYear(): bool
     {
-        $settings = SchoolYearSetting::current();
-        $startYear = (int) $settings->start_year;
-
-        if ($startYear > 0 && (int) $this->year_level_updated_school_year_start === $startYear) {
-            return true;
-        }
-
-        // Newly approved pending students belong to this school year, even if
-        // they were approved after the update window ended. Outdated is only
-        // for voters who were already approved before this update phase started.
-        return $this->wasApprovedOnOrAfterCurrentYearLevelWindowStart();
+        return (int) $this->year_level_updated_school_year_start === SchoolYearSetting::current()->start_year;
     }
 
-    public function wasApprovedOnOrAfterCurrentYearLevelWindowStart(): bool
-    {
-        if (! $this->is_verified || ! $this->verified_at) {
-            return false;
-        }
-
-        $startsAt = SchoolYearSetting::current()->year_level_edit_starts_at;
-
-        return $startsAt && $this->verified_at->gte($startsAt);
-    }
-
-    public function canEditYearLevel(): bool
-    {
-        if ($this->role !== 'voter' || $this->isExpired() || $this->isDisabled()) {
-            return false;
-        }
-
-        if ($this->hasUpdatedYearLevelThisSchoolYear()) {
-            return false;
-        }
-
-        if ($this->year_level_update_override) {
-            return true;
-        }
-
-        return SchoolYearSetting::current()->isYearLevelEditWindowOpen();
-    }
-
-    public function mustUpdateYearLevelBeforeVoting(): bool
-    {
-        return (bool) $this->year_level_update_override
-            && ! $this->hasUpdatedYearLevelThisSchoolYear();
-    }
-
-    public function calculateAccountExpiresAt(?\DateTimeInterface $from = null): ?\Carbon\Carbon
+    public function calculateAccountExpiresAt(?\DateTimeInterface $from = null, ?SchoolYearSetting $schoolYear = null): ?\Carbon\Carbon
     {
         $fromAt = $from
             ? \Carbon\Carbon::instance($from)
             : ($this->created_at?->copy() ?? now());
 
-        $schoolYear = SchoolYearSetting::current();
+        $schoolYear ??= SchoolYearSetting::current();
 
         if (! $schoolYear->isConfigured()) {
             return $fromAt->copy()->addYear();
@@ -360,6 +338,7 @@ class User extends Authenticatable
 
         static::query()
             ->where('role', 'voter')
+            ->whereNull('graduation')
             ->where('is_expired', false)
             ->where('is_disabled', false)
             ->whereNotNull('course_id')
@@ -426,93 +405,6 @@ class User extends Authenticatable
         }
 
         return false;
-    }
-
-    public function markDisabledIfNeeded(): bool
-    {
-        if ($this->skipsVoterVerification() || $this->role !== 'voter') {
-            return false;
-        }
-
-        if ($this->is_disabled) {
-            if ($this->registration_status !== self::STATUS_DISABLED && ! $this->is_expired) {
-                $this->forceFill([
-                    'registration_status' => self::STATUS_DISABLED,
-                ])->save();
-            }
-
-            return true;
-        }
-
-        if ($this->year_level_update_override) {
-            return false;
-        }
-
-        if ($this->is_expired || ! $this->is_verified) {
-            return false;
-        }
-
-        $settings = SchoolYearSetting::current();
-
-        if (! $settings->isYearLevelEditWindowEnded()) {
-            return false;
-        }
-
-        if ($this->hasUpdatedYearLevelThisSchoolYear()) {
-            return false;
-        }
-
-        $this->forceFill([
-            'is_disabled' => true,
-            'registration_status' => self::STATUS_DISABLED,
-        ])->save();
-
-        return true;
-    }
-
-    public static function disableVotersWhoMissedYearLevelUpdate(): int
-    {
-        $settings = SchoolYearSetting::current();
-
-        if (! $settings->isYearLevelEditWindowEnded()) {
-            return 0;
-        }
-
-        $startYear = (int) $settings->start_year;
-        $windowStart = $settings->year_level_edit_starts_at;
-
-        return static::query()
-            ->where('role', 'voter')
-            ->where('is_verified', true)
-            ->where('is_expired', false)
-            ->where('is_disabled', false)
-            ->where('year_level_update_override', false)
-            ->where(function ($query) use ($startYear) {
-                $query->whereNull('year_level_updated_school_year_start')
-                    ->orWhere('year_level_updated_school_year_start', '!=', $startYear);
-            })
-            ->when($windowStart, function ($query) use ($windowStart) {
-                $query->where(function ($inner) use ($windowStart) {
-                    $inner->whereNull('verified_at')
-                        ->orWhere('verified_at', '<', $windowStart);
-                });
-            })
-            ->update([
-                'is_disabled' => true,
-                'registration_status' => self::STATUS_DISABLED,
-            ]);
-    }
-
-    public static function restoreYearLevelDisabledVoters(): int
-    {
-        return static::query()
-            ->where('role', 'voter')
-            ->where('is_disabled', true)
-            ->where('is_expired', false)
-            ->update([
-                'is_disabled' => false,
-                'registration_status' => self::STATUS_ACTIVE,
-            ]);
     }
 
     public function profilePhotoUrl(): ?string

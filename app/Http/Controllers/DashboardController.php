@@ -42,7 +42,10 @@ class DashboardController extends Controller
         $totalVotesCast = $this->countDistinctBallots(Vote::query());
 
         // Latest 10; frontend reverses so newest sits at bottom and older rows flow upward.
+        $revealedElectionIds = Election::where('status', '!=', Election::STATUS_DRAFT)->get()
+            ->filter(fn (Election $election) => $election->canRevealStandings())->pluck('id');
         $recentVotes = Vote::query()
+            ->whereIn('election_id', $revealedElectionIds)
             ->with([
                 'user:id,voter_id_number,department_id',
                 'user.department:id,name,acronym',
@@ -407,7 +410,7 @@ class DashboardController extends Controller
             ->count();
 
         $activeNotVoted = $activeElections->filter(
-            fn (Election $e) => !$votedElectionIds->contains($e->id)
+            fn (Election $e) => ! $user->isGraduated() && ! $votedElectionIds->contains($e->id)
         )->count();
 
         return [
@@ -417,7 +420,7 @@ class DashboardController extends Controller
                 'upcoming_elections'  => $upcomingCount,
                 'completed_elections' => $completedCount,
             ],
-            'active_election_list' => $activeElections->map(fn (Election $e) => $this->formatElectionCard($e, $votedElectionIds))->values()->all(),
+            'active_election_list' => $activeElections->map(fn (Election $e) => $this->formatElectionCard($e, $votedElectionIds, ! $user->isGraduated()))->values()->all(),
             'voting_status' => [
                 ['label' => 'Voted', 'value' => $votesCast],
                 ['label' => 'Not Voted', 'value' => $activeNotVoted],
@@ -430,7 +433,7 @@ class DashboardController extends Controller
         ];
     }
 
-    private function formatElectionCard(Election $election, $votedElectionIds = null): array
+    private function formatElectionCard(Election $election, $votedElectionIds = null, bool $eligible = true): array
     {
         return [
             'id'              => $election->id,
@@ -444,12 +447,13 @@ class DashboardController extends Controller
             'voting_ends_at'  => $election->voting_ends_at?->format('M d, Y g:i A'),
             'candidate_count' => $election->candidates()->count(),
             'has_voted'       => $votedElectionIds ? $votedElectionIds->contains($election->id) : false,
-            'can_vote'        => $election->isVotingOpen() && ($votedElectionIds ? !$votedElectionIds->contains($election->id) : true),
+            'can_vote'        => $eligible && $election->isVotingOpen() && ($votedElectionIds ? !$votedElectionIds->contains($election->id) : true),
         ];
     }
 
     private function formatStandingsElections($elections): array
     {
+        $elections = $elections->filter(fn (Election $election) => $election->canRevealStandings());
         $voteCounts = Vote::query()
             ->whereIn('election_id', $elections->pluck('id'))
             ->selectRaw('candidate_id, count(*) as total')

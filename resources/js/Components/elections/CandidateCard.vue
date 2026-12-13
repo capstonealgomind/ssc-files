@@ -147,10 +147,10 @@ function closePlatformDialog() {
         :type="rootTag === 'button' ? 'button' : undefined"
         :role="selectable && rootTag === 'div' ? 'button' : undefined"
         :tabindex="selectable && rootTag === 'div' ? 0 : undefined"
-        class="rounded-xl overflow-hidden text-left border flex flex-col w-full max-w-none transition-shadow duration-150 ease-out hover:shadow-md"
+        :aria-pressed="selectable ? selected : undefined"
+        class="flex w-full flex-col overflow-hidden rounded-2xl border text-left shadow-sm transition-shadow duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
         :class="[
-            selectable ? 'cursor-pointer hover:-translate-y-0.5' : '',
-            selected ? 'border-2' : '',
+            selectable ? 'cursor-pointer hover:shadow-md' : '',
         ]"
         :style="cardStyle"
         @click="handleClick"
@@ -159,42 +159,13 @@ function closePlatformDialog() {
         @keydown="handleKeydown"
     >
         <!-- Photo -->
-        <div class="relative bg-[hsl(240_4.8%_95.9%)]">
-            <div class="absolute top-2.5 left-2.5 z-10 flex flex-col items-start gap-1">
-                <span
-                    v-if="candidate.partylist_label"
-                    class="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide"
-                    :style="partylistBadgeStyle"
-                >
-                    {{ candidate.partylist_label }}
-                </span>
-            </div>
-
-            <div class="absolute top-2.5 right-2.5 z-10 flex items-start gap-1">
-                <span
-                    v-if="candidate.position"
-                    class="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold"
-                    style="background-color: hsl(221 83% 94%); color: hsl(221 83% 35%);"
-                >
-                    {{ candidate.position }}
-                </span>
-                <div
-                    v-if="selected"
-                    class="h-6 w-6 rounded-full flex items-center justify-center shrink-0"
-                    style="background: hsl(221 83% 53%); box-shadow: 0 2px 6px hsl(221 83% 53% / 0.4);"
-                >
-                    <svg class="h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
-                    </svg>
-                </div>
-            </div>
-
+        <div class="w-full bg-slate-100">
             <img
                 v-if="candidate.photo_url"
                 :src="candidate.photo_url"
                 :alt="candidate.name"
                 draggable="false"
-                class="block w-full aspect-[4/5] object-cover pointer-events-none select-none"
+                class="pointer-events-none block aspect-[4/5] w-full select-none object-cover object-center"
             />
             <div
                 v-else
@@ -211,21 +182,37 @@ function closePlatformDialog() {
 
         <!-- Details -->
         <div
-            class="flex flex-col flex-1 border-t space-y-2"
-            :class="fluid ? 'p-2.5' : 'p-3.5'"
-            style="border-color: hsl(240 5.9% 90%);"
+            class="flex w-full flex-1 flex-col gap-3 border-t border-slate-200 p-4"
         >
-            <div>
-                <p
-                    class="font-semibold leading-tight break-words [overflow-wrap:anywhere]"
-                    :class="fluid ? 'text-[13px]' : 'text-sm'"
-                    style="color: hsl(240 10% 3.9%);"
-                >
-                    {{ candidate.name }}
-                </p>
+            <div class="space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="min-w-0 text-lg font-semibold leading-tight tracking-tight text-slate-950 [overflow-wrap:anywhere]">
+                        {{ candidate.name }}
+                    </p>
+                    <span v-if="selected" class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-700">
+                        <svg class="h-3.5 w-3.5 text-white" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
+                        </svg>
+                    </span>
+                </div>
+                <div v-if="candidate.position || candidate.partylist_name || candidate.partylist_label" class="flex flex-wrap items-start gap-1.5">
+                    <p
+                        v-if="candidate.position"
+                        class="max-w-full rounded-md bg-blue-100 px-2 py-1 text-sm font-bold leading-snug text-blue-900 [overflow-wrap:anywhere]"
+                    >
+                        {{ candidate.position }}
+                    </p>
+                    <p
+                        v-if="candidate.partylist_name || candidate.partylist_label"
+                        class="max-w-full rounded-md px-2 py-1 text-sm font-semibold leading-snug [overflow-wrap:anywhere]"
+                        :style="partylistBadgeStyle"
+                    >
+                        {{ candidate.partylist_name || candidate.partylist_label }}
+                    </p>
+                </div>
             </div>
 
-            <div v-if="departmentName || courseName" class="space-y-0.5">
+            <div v-if="departmentName || courseName" class="space-y-1 border-t border-slate-100 pt-3">
                 <p
                     v-if="departmentName"
                     class="inline-flex items-center gap-1.5 font-medium break-words [overflow-wrap:anywhere]"

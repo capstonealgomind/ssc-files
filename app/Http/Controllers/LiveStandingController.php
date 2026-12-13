@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\Election;
 use App\Models\User;
 use App\Models\Vote;
+use App\Support\PositionWinners;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,23 +25,13 @@ class LiveStandingController extends Controller
         $hasActiveElections = $activeElections->isNotEmpty();
 
         $selectedId = (int) ($request->query('election_id') ?: 0);
-        $selected = null;
-
-        if ($hasActiveElections) {
-            $selected = $selectedId > 0
-                ? $activeElections->firstWhere('id', $selectedId)
-                : null;
-
-            if (! $selected) {
-                $selected = $activeElections->first();
-            }
-        }
+        $selected = $elections->firstWhere('id', $selectedId)
+            ?? $activeElections->first() ?? $elections->first();
 
         $electionOptions = $elections->map(function (Election $election) {
             $phase = $election->votingPhase();
             $ended = $phase === 'closed';
             $upcoming = $phase === 'upcoming';
-            $disabled = $ended || $upcoming;
 
             $label = $election->title;
             if ($ended) {
@@ -52,12 +43,23 @@ class LiveStandingController extends Controller
             return [
                 'value' => (string) $election->id,
                 'label' => $label,
-                'disabled' => $disabled,
                 'ended' => $ended,
             ];
         })->values()->all();
 
+        $revealed = $selected?->canRevealStandings() ?? false;
         $positions = $selected ? $this->buildPositionStandings($selected) : [];
+        $winners = $revealed ? collect($positions)->flatMap(fn (array $position) => PositionWinners::fromStandings($position)
+            ->map(fn (array $winner) => [
+                'candidate_id' => $winner['id'],
+                'position_name' => $position['name'],
+                'candidate_name' => $winner['name'],
+                'partylist_name' => $winner['partylist_name'],
+                'partylist_label' => $winner['partylist_label'],
+                'photo_url' => $winner['photo_url'],
+                'votes' => $winner['votes'],
+                'percentage' => $winner['percentage'],
+            ]))->values()->all() : [];
         $participation = $selected ? $this->buildParticipation($selected) : null;
 
         return Inertia::render('LiveStanding', [
@@ -74,25 +76,24 @@ class LiveStandingController extends Controller
                 'is_voting_open' => $selected->isVotingOpen(),
             ] : null,
             'liveCountingActive' => $selected?->isVotingOpen() ?? false,
-            'statusMessage' => $this->statusMessage($selected, $hasActiveElections),
-            'positions' => $positions,
+            'statusMessage' => $this->statusMessage($selected),
+            'standingsRevealed' => $revealed,
+            'positions' => $revealed ? $positions : Election::anonymousStandings($positions),
+            'winners' => $winners,
+            'tiedPositions' => $revealed ? PositionWinners::tiedPositions($positions) : [],
             'participation' => $participation,
             'updatedAt' => now()->format('g:i:s A'),
         ]);
     }
 
-    private function statusMessage(?Election $election, bool $hasActiveElections): string
+    private function statusMessage(?Election $election): string
     {
-        if (! $hasActiveElections) {
-            return 'NO ACTIVE ELECTIONS';
-        }
-
         if (! $election) {
             return 'NO ELECTION AVAILABLE';
         }
 
         if ($election->isVotingOpen()) {
-            return 'LIVE STANDINGS';
+            return 'LIVE TALLY · CANDIDATE NAMES HIDDEN';
         }
 
         if ($election->votingPhase() === 'upcoming') {
@@ -112,7 +113,7 @@ class LiveStandingController extends Controller
 
         $candidates = Candidate::query()
             ->where('election_id', $election->id)
-            ->with(['position:id,name,sort_order', 'partylist:id,name,acronym', 'department:id,name,color'])
+            ->with(['position', 'partylist:id,name,acronym', 'department:id,name,color'])
             ->get()
             ->groupBy('position_id');
 
@@ -174,6 +175,7 @@ class LiveStandingController extends Controller
                     'id' => (int) $positionId,
                     'name' => $positionName,
                     'sort_order' => $sortOrder,
+                    'seats' => $position?->seats ?? 1,
                     'total_votes' => $totalVotes,
                     'candidates' => $rows->values()->all(),
                 ];

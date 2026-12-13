@@ -55,7 +55,7 @@ function goToPage(page) {
         <p class="text-xs" style="color: hsl(240 3.8% 46.1%)">
             Showing {{ from || 0 }}–{{ to || 0 }} of {{ total }}
         </p>
-        <div v-if="showPager" class="flex flex-wrap items-center gap-1.5">
+        <nav v-if="showPager" aria-label="Pagination" class="flex flex-wrap items-center gap-1.5">
             <Button
                 type="button"
                 size="sm"
@@ -78,6 +78,7 @@ function goToPage(page) {
                     type="button"
                     size="sm"
                     :variant="page === currentPage ? 'navy' : 'outline'"
+                    :aria-current="page === currentPage ? 'page' : undefined"
                     @click="goToPage(page)"
                 >
                     {{ page }}
@@ -92,6 +93,6 @@ function goToPage(page) {
             >
                 Next
             </Button>
-        </div>
+        </nav>
     </div>
 </template>

@@ -165,7 +165,7 @@ function submitProcess() {
                                 </Button>
                             </div>
                             <p class="text-xs" style="color: hsl(240 3.8% 46.1%);">
-                                Restoring lets the voter sign in and update their year level on Profile.
+                                Restoring gives eligible voters access again. Year levels are managed through Official Student Records.
                                 They cannot vote until that update is done.
                             </p>
                         </div>
@@ -179,6 +179,7 @@ function submitProcess() {
                                 class="flex w-full rounded-md border border-[var(--sscevs-border)] bg-white px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sscevs-blue)]"
                             />
                             <InputError :message="form.errors.admin_notes" />
+                            <InputError :message="form.errors.action" />
                         </div>
 
                         <div class="flex justify-end gap-2">

@@ -153,7 +153,7 @@ const { items: pagedElections, meta: electionPage, setPage: setElectionPage } = 
         </template>
 
         <div class="w-full space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="admin-section-heading flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                     <h2 class="text-lg font-semibold" style="color: hsl(240 10% 3.9%);">Election events</h2>
                     <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">

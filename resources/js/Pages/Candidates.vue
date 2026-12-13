@@ -213,7 +213,7 @@ function confirmDelete() {
         </template>
 
         <div class="w-full space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="admin-section-heading flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                     <h2 class="text-lg font-semibold" style="color: hsl(240 10% 3.9%);">Election candidates</h2>
                     <p class="text-sm mt-0.5" style="color: hsl(240 3.8% 46.1%);">
@@ -394,7 +394,7 @@ function confirmDelete() {
                                 </td>
                                 <td class="px-4 py-3 align-middle whitespace-nowrap">
                                     <span
-                                        class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
+                                        class="inline-flex items-center rounded-full px-2 py-0.5 text-sm font-semibold"
                                         style="background-color: hsl(221 83% 94%); color: hsl(221 83% 35%);"
                                     >
                                         {{ candidate.position }}

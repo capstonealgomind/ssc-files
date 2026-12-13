@@ -137,7 +137,6 @@ Route::middleware(['auth', 'voter.not-expired'])->group(function () {
     Route::post('/profile/photo', [ProfileController::class, 'updatePhoto'])->name('profile.photo');
     Route::post('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
     Route::post('/profile/name', [ProfileController::class, 'updateName'])->name('profile.name');
-    Route::post('/profile/year-level', [ProfileController::class, 'updateYearLevel'])->name('profile.year-level');
     Route::get('/elections', function (Request $request) {
         $user = $request->user();
 
@@ -295,6 +294,7 @@ Route::middleware(['auth', 'voter.not-expired'])->group(function () {
     Route::post('/settings/positions', [SettingsController::class, 'storePosition'])->middleware('admin')->name('settings.positions.store');
     Route::put('/settings/positions/{position}', [SettingsController::class, 'updatePosition'])->middleware('admin')->name('settings.positions.update');
     Route::delete('/settings/positions/{position}', [SettingsController::class, 'destroyPosition'])->middleware('admin')->name('settings.positions.destroy');
+    Route::post('settings/sections/generate', [\App\Http\Controllers\SectionController::class, 'generate'])->middleware('admin')->name('settings.sections.generate');
     Route::resource('settings/sections', \App\Http\Controllers\SectionController::class)->only(['store', 'update', 'destroy'])->middleware('admin');
     Route::post('/settings/partylists', [SettingsController::class, 'storePartylist'])->middleware('admin')->name('settings.partylists.store');
     Route::put('/settings/partylists/{partylist}', [SettingsController::class, 'updatePartylist'])->middleware('admin')->name('settings.partylists.update');

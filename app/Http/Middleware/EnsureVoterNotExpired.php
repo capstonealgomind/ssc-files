@@ -21,7 +21,15 @@ class EnsureVoterNotExpired
             return $next($request);
         }
 
-        if ($user->markExpiredIfNeeded() || $user->isExpired()) {
+        if ($user->hasOfficialRosterRestriction()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->withErrors(['email' => \App\Models\User::OFFICIAL_ROSTER_ACCESS_MESSAGE]);
+        }
+
+        if (! $user->isGraduated() && ($user->markExpiredIfNeeded() || $user->isExpired())) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -31,7 +39,7 @@ class EnsureVoterNotExpired
             ]);
         }
 
-        if ($user->markDisabledIfNeeded() || $user->isDisabled()) {
+        if ($user->isDisabled()) {
             if ($request->routeIs('account.disabled*')) {
                 return $next($request);
             }

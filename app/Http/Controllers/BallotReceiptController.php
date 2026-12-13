@@ -27,6 +27,8 @@ class BallotReceiptController extends Controller
             abort(403);
         }
 
+        abort_if($receipt->user?->hasOfficialRosterRestriction(), 403, \App\Models\User::OFFICIAL_ROSTER_ACCESS_MESSAGE);
+
         if ($request->header('X-Inertia')) {
             return Inertia::location($receipt->signedPdfDownloadUrl());
         }

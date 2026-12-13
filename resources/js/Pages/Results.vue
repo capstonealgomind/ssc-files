@@ -5,6 +5,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import Select from '@/Components/ui/Select.vue';
 import Label from '@/Components/ui/Label.vue';
 import LottieAnimation from '@/Components/LottieAnimation.vue';
+import FinalResultsWinnerCard from '@/Components/monitoring/FinalResultsWinnerCard.vue';
 
 const props = defineProps({
     electionOptions: { type: Array, default: () => [] },
@@ -90,24 +91,22 @@ function phaseStyle(phase) {
             <h1 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Results</h1>
         </template>
 
-        <div class="w-full space-y-5">
+        <div class="mx-auto w-full max-w-7xl space-y-8 px-1 pb-8 sm:px-3">
             <!-- Hero -->
             <section
-                class="rounded-xl border overflow-hidden sscevs-panel"
-                style="border-color: hsl(240 5.9% 90%); background: linear-gradient(135deg, hsl(221 83% 98%) 0%, #fff 55%, hsl(43 60% 97%) 100%);"
+                class="overflow-hidden rounded-2xl bg-linear-to-br from-slate-950 via-blue-950 to-blue-900 text-white shadow-lg shadow-blue-950/10"
             >
-                <div class="px-5 py-6 sm:px-7 sm:py-7">
+                <div class="p-5 sm:p-8 lg:p-10">
                     <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
                         <div class="min-w-0 max-w-2xl">
-                            <p class="text-xs font-semibold uppercase tracking-wide" style="color: hsl(221 83% 40%);">
-                                Official election results
+                            <p class="text-xs font-semibold uppercase tracking-widest text-blue-200">
+                                {{ isPublished ? 'Official election results' : 'SSC elections' }}
                             </p>
-                            <h2 class="text-xl sm:text-2xl font-semibold mt-1.5 tracking-tight" style="color: hsl(240 10% 3.9%);">
+                            <h2 class="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">
                                 {{ selectedElection?.title || 'Election Results' }}
                             </h2>
-                            <p class="text-sm mt-2 leading-relaxed" style="color: hsl(240 3.8% 46.1%);">
-                                {{ selectedElection?.description
-                                    || 'View published winners and full tallies after the voting period ends.' }}
+                            <p v-if="selectedElection?.description" class="mt-3 text-sm leading-relaxed text-blue-100">
+                                {{ selectedElection.description }}
                             </p>
 
                             <div v-if="selectedElection" class="mt-4 flex flex-wrap items-center gap-2">
@@ -120,13 +119,13 @@ function phaseStyle(phase) {
                                 >
                                     {{ phaseLabel(selectedElection.voting_phase) }}
                                 </span>
-                                <span class="text-xs" style="color: hsl(240 3.8% 46.1%);">
+                                <span class="text-sm text-blue-100">
                                     {{ selectedElection.voting_period }}
                                 </span>
                             </div>
                         </div>
 
-                        <div class="w-full lg:w-80 space-y-1.5">
+                        <div class="w-full shrink-0 space-y-2 rounded-xl border border-white/15 bg-white p-3.5 text-slate-900 lg:w-72">
                             <Label html-for="results-election">Select election</Label>
                             <Select
                                 id="results-election"
@@ -200,21 +199,20 @@ function phaseStyle(phase) {
 
             <!-- Published results -->
             <template v-else-if="results">
-                <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                <dl class="grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Election summary">
                     <div
                         v-for="card in summaryCards"
                         :key="card.label"
-                        class="rounded-xl border px-4 py-3.5 sscevs-panel"
-                        style="border-color: hsl(240 5.9% 90%); background: #fff;"
+                        class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
                     >
-                        <p class="text-[11px] font-medium uppercase tracking-wide" style="color: hsl(240 3.8% 46.1%);">
+                        <dt class="text-sm font-medium text-slate-600">
                             {{ card.label }}
-                        </p>
-                        <p class="text-2xl font-semibold mt-1 tabular-nums tracking-tight" style="color: hsl(240 10% 3.9%);">
+                        </dt>
+                        <dd class="mt-2 text-2xl font-semibold tracking-tight text-slate-950 tabular-nums sm:text-3xl">
                             {{ typeof card.value === 'number' ? card.value.toLocaleString() : card.value }}
-                        </p>
+                        </dd>
                     </div>
-                </div>
+                </dl>
 
                 <!-- Winners -->
                 <section class="space-y-4">
@@ -228,10 +226,13 @@ function phaseStyle(phase) {
                             </svg>
                         </div>
                         <div>
-                            <h3 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Winners by Position</h3>
-                            <p class="text-xs" style="color: hsl(240 3.8% 46.1%);">Official declared winners for this election</p>
+                            <h3 class="text-xl font-semibold tracking-tight text-slate-950">Winners by position</h3>
                         </div>
                     </div>
+
+                    <p v-if="results.tied_positions?.length" class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                        A tie for the final seat is unresolved in {{ results.tied_positions.join(', ') }}.
+                    </p>
 
                     <div
                         v-if="winners.length === 0"
@@ -243,80 +244,14 @@ function phaseStyle(phase) {
 
                     <div
                         v-else
-                        class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4"
+                        class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4"
                     >
-                        <article
+                        <FinalResultsWinnerCard
                             v-for="winner in winners"
-                            :key="winner.position_id"
-                            class="rounded-xl border overflow-hidden sscevs-panel flex flex-col"
-                            style="border-color: hsl(240 5.9% 90%); background: #fff;"
-                        >
-                            <div
-                                class="px-4 py-2.5 text-center border-b"
-                                style="background: hsl(240 4.8% 98%); border-color: hsl(240 5.9% 90%);"
-                            >
-                                <h4 class="text-sm font-bold" style="color: hsl(240 10% 3.9%);">
-                                    {{ winner.position_name }}
-                                </h4>
-                            </div>
-
-                            <div class="flex-1 flex flex-col items-center text-center px-4 py-6">
-                                <div class="relative mb-4">
-                                    <img
-                                        v-if="winner.photo_url"
-                                        :src="winner.photo_url"
-                                        :alt="winner.candidate_name"
-                                        class="h-20 w-20 rounded-full object-cover border-2"
-                                        :style="{ borderColor: winner.department_color_hex || 'hsl(221 83% 53%)' }"
-                                    />
-                                    <div
-                                        v-else
-                                        class="h-20 w-20 rounded-full flex items-center justify-center text-lg font-semibold border-2"
-                                        :style="{
-                                            backgroundColor: `${winner.department_color_hex || '#2563eb'}18`,
-                                            color: winner.department_color_hex || '#2563eb',
-                                            borderColor: `${winner.department_color_hex || '#2563eb'}55`,
-                                        }"
-                                    >
-                                        {{ initials(winner.candidate_name) }}
-                                    </div>
-                                    <span
-                                        class="absolute -bottom-1 -right-1 h-7 w-7 rounded-full flex items-center justify-center border-2 border-white"
-                                        :style="{ backgroundColor: `${winner.department_color_hex || '#2563eb'}22` }"
-                                    >
-                                        <svg
-                                            class="h-4 w-4"
-                                            viewBox="0 0 24 24"
-                                            fill="currentColor"
-                                            :style="{ color: winner.department_color_hex || '#2563eb' }"
-                                            aria-hidden="true"
-                                        >
-                                            <path d="M6 4h12v2.5c0 2.5-1.5 4.5-3.5 5.5L12 18l-2.5-6C7.5 11 6 9 6 6.5V4zm2 0v2.5c0 1.6.9 3 2.2 3.7L12 13.5l1.8-3.3C15.1 9.5 16 8.1 16 6.5V4H8z" />
-                                        </svg>
-                                    </span>
-                                </div>
-
-                                <p class="text-base font-bold leading-snug" style="color: hsl(240 10% 3.9%);">
-                                    {{ winner.candidate_name }}
-                                </p>
-                                <p class="text-sm mt-1" style="color: hsl(240 3.8% 46.1%);">
-                                    {{ winner.partylist_label || winner.partylist_name }}
-                                </p>
-                            </div>
-
-                            <div
-                                class="border-t px-4 py-3 flex items-center justify-between"
-                                style="border-color: hsl(240 5.9% 90%); background: hsl(240 4.8% 98%);"
-                            >
-                                <span class="text-xs font-medium" style="color: hsl(240 3.8% 46.1%);">Winning votes</span>
-                                <span class="text-sm font-bold tabular-nums" style="color: hsl(240 10% 3.9%);">
-                                    {{ winner.votes.toLocaleString() }}
-                                    <span class="font-medium" style="color: hsl(240 3.8% 46.1%);">
-                                        ({{ winner.percentage }}%)
-                                    </span>
-                                </span>
-                            </div>
-                        </article>
+                            :key="winner.candidate_id"
+                            :winner="winner"
+                            heading-tag="h4"
+                        />
                     </div>
                 </section>
 
@@ -332,8 +267,7 @@ function phaseStyle(phase) {
                             </svg>
                         </div>
                         <div>
-                            <h3 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">Full Vote Tally</h3>
-                            <p class="text-xs" style="color: hsl(240 3.8% 46.1%);">Complete results for every position</p>
+                            <h3 class="text-xl font-semibold tracking-tight text-slate-950">Full vote tally</h3>
                         </div>
                     </div>
 
@@ -341,12 +275,11 @@ function phaseStyle(phase) {
                         <article
                             v-for="position in positions"
                             :key="position.id"
-                            class="rounded-xl border overflow-hidden sscevs-panel"
-                            style="border-color: hsl(240 5.9% 90%); background: #fff;"
+                            class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
                         >
                             <button
                                 type="button"
-                                class="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[hsl(240_4.8%_98%)]"
+                                class="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 sm:px-5"
                                 :aria-expanded="isExpanded(position.id)"
                                 @click="togglePosition(position.id)"
                             >

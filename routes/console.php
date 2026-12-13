@@ -24,11 +24,8 @@ Artisan::command('voters:expire-accounts', function () {
             'registration_status' => \App\Models\User::STATUS_EXPIRED,
         ]);
 
-    $disabled = \App\Models\User::disableVotersWhoMissedYearLevelUpdate();
-
     $this->info("Marked {$expired} voter account(s) as expired.");
-    $this->info("Marked {$disabled} voter account(s) as disabled for missing the year-level update deadline.");
-})->purpose('Mark voter accounts past account_expires_at as expired and disable voters who missed the year-level update window');
+})->purpose('Mark voter accounts past account_expires_at as expired');
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

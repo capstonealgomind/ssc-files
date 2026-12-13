@@ -36,10 +36,11 @@ class MonitoringController extends Controller
             'label' => $election->title,
         ])->values()->all();
 
+        $revealed = $selected?->canRevealStandings() ?? false;
         $positions = $selected ? $this->buildPositionStandings($selected) : [];
         $participation = $selected ? $this->buildParticipation($selected) : null;
-        $analytics = $selected ? $this->buildAnalytics($selected, $positions) : null;
-        $finalResults = $selected ? $this->buildFinalResults($selected, $positions) : null;
+        $analytics = $selected ? $this->buildAnalytics($selected, $revealed ? $positions : []) : null;
+        $finalResults = $revealed ? $this->buildFinalResults($selected, $positions) : null;
         $turnoutByDepartment = $selected ? $this->buildTurnoutByDepartment($selected) : [];
         $turnoutByYearLevel = $selected ? $this->buildTurnoutByYearLevel($selected) : [];
 
@@ -49,7 +50,7 @@ class MonitoringController extends Controller
             'selectedElection'    => $selected ? $this->formatElectionSummary($selected) : null,
             'liveCountingActive'  => $selected?->isVotingOpen() ?? false,
             'statusMessage'       => $this->statusMessage($selected),
-            'positions'           => $positions,
+            'positions'           => $revealed ? $positions : Election::anonymousStandings($positions),
             'participation'       => $participation,
             'analytics'           => $analytics,
             'finalResults'        => $finalResults,
@@ -98,7 +99,7 @@ class MonitoringController extends Controller
 
         $candidates = Candidate::query()
             ->where('election_id', $election->id)
-            ->with(['position:id,name,sort_order', 'partylist:id,name,acronym', 'department:id,name,color'])
+            ->with(['position', 'partylist:id,name,acronym', 'department:id,name,color'])
             ->get()
             ->groupBy('position_id');
 
@@ -160,6 +161,7 @@ class MonitoringController extends Controller
                     'id'           => (int) $positionId,
                     'name'         => $positionName,
                     'sort_order'   => $sortOrder,
+                    'seats' => $position?->seats ?? 1,
                     'total_votes'  => $totalVotes,
                     'candidates'   => $rows->values()->all(),
                 ];
@@ -309,17 +311,9 @@ class MonitoringController extends Controller
     {
         $winners = $election->votingPhase() === 'closed'
             ? collect($positions)
-                ->filter(fn (array $position) => ($position['total_votes'] ?? 0) > 0)
-                ->map(function (array $position) {
-                    $winner = collect($position['candidates'])
-                        ->first(fn (array $candidate) => ($candidate['show_trophy'] ?? false)
-                            || (($candidate['is_leader'] ?? false) && ($candidate['votes'] ?? 0) > 0));
-
-                    if (!$winner) {
-                        return null;
-                    }
-
-                    return [
+                ->flatMap(fn (array $position) => \App\Support\PositionWinners::fromStandings($position)
+                    ->map(fn (array $winner) => [
+                        'candidate_id' => $winner['id'],
                         'position_id'          => $position['id'],
                         'position_name'        => $position['name'],
                         'candidate_name'       => $winner['name'],
@@ -328,9 +322,7 @@ class MonitoringController extends Controller
                         'department_color'     => $winner['department_color'] ?? null,
                         'department_color_hex' => $winner['department_color_hex'] ?? Department::colorHex(null),
                         'votes'                => $winner['votes'],
-                    ];
-                })
-                ->filter()
+                    ]))
                 ->values()
                 ->all()
             : [];
@@ -378,6 +370,7 @@ class MonitoringController extends Controller
 
         return [
             'winners'               => $winners,
+            'tied_positions'        => $election->votingPhase() === 'closed' ? \App\Support\PositionWinners::tiedPositions($positions) : [],
             'partylist_performance' => $partylistPerformance,
         ];
     }

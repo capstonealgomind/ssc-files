@@ -92,10 +92,9 @@ function onPageChange(page) {
         </template>
 
         <div class="space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div class="admin-section-heading flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                 <p class="text-sm" style="color: hsl(240 3.8% 46.1%)">
-                    Voters who missed the year level update deadline.
-                    An orange badge means they already submitted an appeal.
+                    Review accounts still disabled under the previous year-level deadline and resolve their appeals.
                 </p>
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
                     <span
@@ -122,13 +121,14 @@ function onPageChange(page) {
                                 <th class="h-10 px-4 text-left align-middle font-medium" style="color: hsl(240 3.8% 46.1%)">Voter</th>
                                 <th class="h-10 px-4 text-left align-middle font-medium" style="color: hsl(240 3.8% 46.1%)">Year level</th>
                                 <th class="h-10 px-4 text-left align-middle font-medium" style="color: hsl(240 3.8% 46.1%)">Course</th>
+                                <th class="h-10 px-4 text-left align-middle font-medium">Reason</th>
                                 <th class="h-10 px-4 text-left align-middle font-medium" style="color: hsl(240 3.8% 46.1%)">Appeal</th>
                                 <th class="h-10 px-4 text-right align-middle font-medium" style="color: hsl(240 3.8% 46.1%)">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-if="!rows.length">
-                                <td colspan="5" class="px-4 py-10 text-center" style="color: hsl(240 3.8% 46.1%)">
+                                <td colspan="6" class="px-4 py-10 text-center" style="color: hsl(240 3.8% 46.1%)">
                                     No disabled accounts right now.
                                 </td>
                             </tr>
@@ -151,6 +151,7 @@ function onPageChange(page) {
                                     <div class="truncate" style="color: hsl(240 10% 3.9%)">{{ account.course || '—' }}</div>
                                     <div class="text-xs truncate" style="color: hsl(240 3.8% 46.1%)">{{ account.department }}</div>
                                 </td>
+                                <td class="px-4 py-3 text-xs text-slate-600">Previous year-level deadline</td>
                                 <td class="px-4 py-3 align-middle">
                                     <span
                                         class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium"

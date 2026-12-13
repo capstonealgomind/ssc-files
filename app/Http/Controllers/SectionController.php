@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Course;
 use App\Models\Section;
 use App\Models\YearLevel;
+use App\Services\SectionGenerator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -12,6 +13,19 @@ use Illuminate\Validation\ValidationException;
 
 class SectionController extends Controller
 {
+    public function generate(SectionGenerator $generator)
+    {
+        $result = $generator->generate();
+
+        $message = match (true) {
+            $result['created'] > 0 => "Sections added: {$result['created']}. Existing sections skipped: {$result['skipped']}.",
+            $result['skipped'] > 0 => "All {$result['skipped']} sections already exist.",
+            default => 'No eligible course and year level combinations. Check your academic settings.',
+        };
+
+        return back()->with('success', $message);
+    }
+
     public function store(Request $request)
     {
         return $this->save($request, new Section);

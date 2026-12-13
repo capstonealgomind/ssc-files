@@ -23,7 +23,8 @@ defineProps({
 
 const { isRegistrationOpen } = useRegistrationWindow();
 
-const mobileMenuOpen = ref(false);
+const publicMoreMenu = ref(null);
+let desktopMedia;
 const reactivationMenuOpen = ref(false);
 const reactivationMenuRef = ref(null);
 const pageRoot = ref(null);
@@ -234,14 +235,8 @@ const features = [
     },
 ];
 
-function closeMobileMenu() {
-    mobileMenuOpen.value = false;
-    closeReactivationMenu();
-}
-
-function toggleMobileMenu() {
-    mobileMenuOpen.value = !mobileMenuOpen.value;
-    closeReactivationMenu();
+function closePublicMenuOnDesktop(event) {
+    if (event.matches) publicMoreMenu.value?.close();
 }
 
 function toggleReactivationMenu() {
@@ -253,11 +248,6 @@ function closeReactivationMenu() {
 }
 
 function onDocumentPointerDown(event) {
-    // Mobile accordion is toggled inside the sheet; ignore outside-close there.
-    if (mobileMenuOpen.value) {
-        return;
-    }
-
     const menu = reactivationMenuRef.value;
     if (!menu || !reactivationMenuOpen.value) {
         return;
@@ -308,6 +298,8 @@ function setupScrollReveals() {
 
 onMounted(async () => {
     await nextTick();
+    desktopMedia = window.matchMedia("(min-width: 64rem)");
+    desktopMedia.addEventListener("change", closePublicMenuOnDesktop);
     setupScrollReveals();
     setupHoneycombGlow();
     startTaglineTypingLoop();
@@ -316,6 +308,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    desktopMedia?.removeEventListener("change", closePublicMenuOnDesktop);
     typingCancelled = true;
     clearTypingTimer();
     revealObserver?.disconnect();
@@ -338,13 +331,13 @@ onUnmounted(() => {
         />
     </Head>
 
-    <div ref="pageRoot" class="guest-shell">
+    <div ref="pageRoot" class="guest-shell guest-mobile-nav-shell">
         <header class="guest-header guest-reveal guest-reveal--immediate relative">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div
                     class="min-h-[4.5rem] flex items-center justify-between gap-3 py-2"
                 >
-                    <GuestHeaderBrand @click="closeMobileMenu" />
+                    <GuestHeaderBrand />
 
                     <nav class="hidden lg:flex items-center gap-2">
                         <Link href="/about"
@@ -438,165 +431,6 @@ onUnmounted(() => {
                         >
                     </nav>
 
-                    <button
-                        type="button"
-                        class="lg:hidden inline-flex h-12 w-12 items-center justify-center"
-                        :aria-expanded="mobileMenuOpen"
-                        aria-label="Toggle menu"
-                        @click="toggleMobileMenu"
-                    >
-                        <img
-                            v-if="!mobileMenuOpen"
-                            src="/images/burger-menu/burgermenu.png"
-                            alt=""
-                            class="guest-burger-icon h-10 w-10 object-contain"
-                        />
-                        <img
-                            v-else
-                            src="/images/burger-menu/x-menu.png"
-                            alt=""
-                            class="guest-burger-close h-10 w-10 object-contain"
-                        />
-                    </button>
-                </div>
-            </div>
-
-            <div
-                v-show="mobileMenuOpen"
-                class="lg:hidden fixed inset-0 top-[4.5rem] bg-black/20"
-                @click="closeMobileMenu"
-            />
-
-            <div
-                v-show="mobileMenuOpen"
-                class="lg:hidden absolute left-0 right-0 top-full border-b border-[var(--sscevs-gold)] shadow-lg bg-white"
-            >
-                <div
-                    class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 pt-3 space-y-1.5"
-                >
-                    <Link
-                        href="/about"
-                        class="block"
-                        @click="closeMobileMenu"
-                        ><Button
-                            variant="ghost"
-                            size="sm"
-                            class="w-full justify-start h-11"
-                            >About</Button
-                        ></Link
-                    >
-                    <Link
-                        href="/guide"
-                        class="block"
-                        @click="closeMobileMenu"
-                        ><Button
-                            variant="ghost"
-                            size="sm"
-                            class="w-full justify-start h-11"
-                            >Guide</Button
-                        ></Link
-                    >
-                    <Link
-                        href="/live-standing"
-                        class="block"
-                        @click="closeMobileMenu"
-                        ><Button
-                            variant="ghost"
-                            size="sm"
-                            class="w-full justify-start h-11"
-                            >Live Standing</Button
-                        ></Link
-                    >
-                    <Link
-                        href="/check-status"
-                        class="block"
-                        @click="closeMobileMenu"
-                        ><Button
-                            variant="ghost"
-                            size="sm"
-                            class="w-full justify-start h-11"
-                            >Registration Status</Button
-                        ></Link
-                    >
-                    <div>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            class="w-full !justify-start h-11"
-                            :aria-expanded="reactivationMenuOpen"
-                            @click.stop="toggleReactivationMenu"
-                        >
-                            <span>Reactivation</span>
-                            <svg
-                                class="h-4 w-4 shrink-0 transition-transform"
-                                :class="reactivationMenuOpen ? 'rotate-180' : ''"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                stroke-width="2"
-                            >
-                                <path
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    d="M19 9l-7 7-7-7"
-                                />
-                            </svg>
-                        </Button>
-                        <div
-                            v-show="reactivationMenuOpen"
-                            class="ml-3 space-y-1 border-l pl-2"
-                            style="border-color: var(--sscevs-border);"
-                        >
-                            <Link
-                                href="/reactivate"
-                                class="block"
-                                @click="closeMobileMenu"
-                                ><Button
-                                    variant="ghost"
-                                    size="sm"
-                                    class="w-full justify-start h-11"
-                                    >Reactivate Account</Button
-                                ></Link
-                            >
-                            <Link
-                                href="/reactivation-status"
-                                class="block"
-                                @click="closeMobileMenu"
-                                ><Button
-                                    variant="ghost"
-                                    size="sm"
-                                    class="w-full justify-start h-11"
-                                    >Reactivation Status</Button
-                                ></Link
-                            >
-                        </div>
-                    </div>
-                    <Link href="/login" class="block" @click="closeMobileMenu"
-                        ><Button
-                            variant="ghost"
-                            size="sm"
-                            class="w-full justify-start h-11"
-                            >Log in</Button
-                        ></Link
-                    >
-                    <Link
-                        v-if="isRegistrationOpen"
-                        href="/register"
-                        class="block"
-                        @click="closeMobileMenu"
-                        ><Button variant="navy" size="sm" class="w-full h-11"
-                            >Register</Button
-                        ></Link
-                    >
-                    <Button
-                        v-else
-                        variant="navy"
-                        size="sm"
-                        class="w-full h-11"
-                        disabled
-                        >Register</Button
-                    >
                 </div>
             </div>
         </header>
@@ -1048,6 +882,52 @@ onUnmounted(() => {
                 reserved.
             </p>
         </footer>
+
+        <nav aria-label="Public mobile navigation" class="student-bottom-nav guest-bottom-nav lg:hidden">
+            <Link href="/" class="student-bottom-item" aria-current="page">
+                <span class="student-bottom-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/></svg>
+                </span>
+                Home
+            </Link>
+            <Link href="/live-standing" class="student-bottom-item">
+                <span class="student-bottom-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16v-4m5 4V5m5 11V9"/></svg>
+                </span>
+                Live Tally
+            </Link>
+            <Link href="/login" class="student-bottom-item">
+                <span class="student-bottom-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v16h-6M3 12h11m-4-4 4 4-4 4"/></svg>
+                </span>
+                Log in
+            </Link>
+            <button type="button" class="student-bottom-item" aria-haspopup="dialog" aria-controls="public-more-menu"
+                @click="publicMoreMenu?.showModal()">
+                <span class="student-bottom-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="19" cy="12" r="1.75" /></svg>
+                </span>
+                More
+            </button>
+        </nav>
+
+        <dialog id="public-more-menu" ref="publicMoreMenu" class="student-more-menu" aria-labelledby="public-more-title"
+            @click.self="publicMoreMenu?.close()">
+            <div class="p-4 sm:p-5">
+                <div class="mb-3 flex items-center justify-between gap-4">
+                    <h2 id="public-more-title" class="text-lg font-semibold tracking-tight text-slate-950">More</h2>
+                    <Button variant="ghost" autofocus @click="publicMoreMenu?.close()">Close</Button>
+                </div>
+                <nav aria-label="More public pages" class="grid gap-1">
+                    <Link v-if="isRegistrationOpen" href="/register" class="student-more-link" @click="publicMoreMenu?.close()">Register</Link>
+                    <Link href="/check-status" class="student-more-link" @click="publicMoreMenu?.close()">Registration Status</Link>
+                    <Link href="/guide" class="student-more-link" @click="publicMoreMenu?.close()">Guide</Link>
+                    <Link href="/about" class="student-more-link" @click="publicMoreMenu?.close()">About</Link>
+                    <Link href="/reactivate" class="student-more-link" @click="publicMoreMenu?.close()">Reactivate Account</Link>
+                    <Link href="/reactivation-status" class="student-more-link" @click="publicMoreMenu?.close()">Reactivation Status</Link>
+                </nav>
+            </div>
+        </dialog>
 
         <AivaFloatingAssistant />
     </div>

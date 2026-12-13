@@ -41,7 +41,7 @@ defineProps({
         </header>
 
         <main
-            class="flex-1 flex justify-center px-4 py-6 sm:px-6 sm:py-10 bg-white"
+            class="guest-content flex flex-1 justify-center px-4 py-6 sm:px-6 sm:py-10"
             :class="alignTop ? 'items-start' : 'items-center'"
         >
             <div class="w-full flex justify-center">

@@ -91,8 +91,7 @@ const appealRejected = computed(() => props.appeal?.status === 'rejected');
                             class="rounded-lg border px-3 py-3 text-sm leading-relaxed"
                             style="border-color: hsl(0 84% 90%); background: hsl(0 86% 97%); color: hsl(0 50% 30%);"
                         >
-                            Your account is <strong>Disabled</strong> because you did not update your year level
-                            before the deadline. You cannot vote until this is resolved.
+                            Your account was <strong>disabled</strong> under the previous year-level update policy. An administrator can review your eligibility.
                         </div>
 
                         <div
@@ -116,24 +115,8 @@ const appealRejected = computed(() => props.appeal?.status === 'rejected');
                             class="rounded-lg border px-3 py-3 text-sm leading-relaxed space-y-2"
                             style="border-color: hsl(240 5.9% 90%); background: hsl(240 4.8% 98%); color: hsl(240 10% 3.9%);"
                         >
-                            <p class="font-semibold">Why you need to update your year level</p>
-                            <p class="guest-muted">
-                                Your year level must match your real standing in school. If it is left unchanged,
-                                someone could keep voting as if they were still in an earlier year, even after
-                                they should no longer be allowed to vote.
-                            </p>
-                            <ul class="list-disc pl-5 space-y-1.5 guest-muted">
-                                <li>
-                                    This stops people from using an old year level to stay in the election longer
-                                    than they should.
-                                </li>
-                                <li>
-                                    It also stops repeat or unfair voting by students who are no longer eligible.
-                                </li>
-                                <li>
-                                    Only students who are truly eligible for this school year should be able to vote.
-                                </li>
-                            </ul>
+                            <p class="font-semibold">Year-level updates</p>
+                            <p class="guest-muted">The administrator now updates year levels through Official Student Records. You may request a review of this account.</p>
                         </div>
                     </div>
 

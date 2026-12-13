@@ -55,7 +55,7 @@ function formatAction(action) {
         </template>
 
         <div class="space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="admin-section-heading flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <p class="text-sm" style="color: hsl(240 3.8% 46.1%);">
                     Device and IP activity from voter registration and OTP flows.
                 </p>

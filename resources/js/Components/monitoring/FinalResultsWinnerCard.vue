@@ -6,6 +6,10 @@ const props = defineProps({
         type: Object,
         required: true,
     },
+    headingTag: {
+        type: String,
+        default: 'h3',
+    },
 });
 
 const initials = computed(() =>
@@ -16,92 +20,49 @@ const initials = computed(() =>
         .join('')
         .toUpperCase(),
 );
-
-const hex = computed(() => props.winner.department_color_hex || '#2563eb');
-
-const photoBorderStyle = computed(() => ({
-    borderColor: hex.value,
-}));
-
-const initialsStyle = computed(() => ({
-    backgroundColor: `${hex.value}18`,
-    color: hex.value,
-    borderColor: `${hex.value}55`,
-}));
-
-const badgeStyle = computed(() => ({
-    backgroundColor: `${hex.value}22`,
-    borderColor: 'hsl(0 0% 100%)',
-}));
-
-const badgeIconStyle = computed(() => ({
-    color: hex.value,
-}));
 </script>
 
 <template>
-    <div
-        class="rounded-xl border overflow-hidden sscevs-panel flex flex-col"
-        style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
+    <article
+        class="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
     >
-        <div
-            class="px-4 py-2.5 text-center border-b"
-            style="background-color: hsl(240 4.8% 98%); border-color: hsl(240 5.9% 90%);"
-        >
-            <h3 class="text-sm font-bold" style="color: hsl(240 10% 3.9%);">
+        <div class="flex-1 p-4 sm:p-5">
+            <component :is="headingTag" class="mb-4 text-sm font-semibold text-blue-800 [overflow-wrap:anywhere]">
                 {{ winner.position_name }}
-            </h3>
-        </div>
-
-        <div class="flex-1 flex flex-col items-center text-center px-4 py-6">
-            <div class="relative mb-4">
+            </component>
+            <div class="flex items-center gap-4">
                 <img
                     v-if="winner.photo_url"
                     :src="winner.photo_url"
                     :alt="winner.candidate_name"
-                    class="h-20 w-20 rounded-full object-cover border-2"
-                    :style="photoBorderStyle"
+                    loading="lazy"
+                    class="h-24 w-20 shrink-0 rounded-xl border border-slate-200 bg-slate-50 object-cover object-center"
                 />
                 <div
                     v-else
-                    class="h-20 w-20 rounded-full flex items-center justify-center text-lg font-semibold border-2"
-                    :style="initialsStyle"
+                    class="flex h-24 w-20 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-xl font-semibold text-slate-700"
                 >
                     {{ initials }}
                 </div>
-
-                <span
-                    class="absolute -bottom-1 -right-1 h-7 w-7 rounded-full flex items-center justify-center border-2"
-                    :style="badgeStyle"
-                >
-                    <svg
-                        class="h-4 w-4"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                        :style="badgeIconStyle"
-                        aria-hidden="true"
+                <div class="min-w-0">
+                    <p class="text-lg font-semibold leading-tight tracking-tight text-slate-950 [overflow-wrap:anywhere]">
+                        {{ winner.candidate_name }}
+                    </p>
+                    <p
+                        v-if="winner.partylist_name || winner.partylist_label"
+                        class="mt-1.5 text-sm leading-snug text-slate-600 [overflow-wrap:anywhere]"
                     >
-                        <path d="M6 4h12v2.5c0 2.5-1.5 4.5-3.5 5.5L12 18l-2.5-6C7.5 11 6 9 6 6.5V4zm2 0v2.5c0 1.6.9 3 2.2 3.7L12 13.5l1.8-3.3C15.1 9.5 16 8.1 16 6.5V4H8z" />
-                    </svg>
-                </span>
+                        {{ winner.partylist_name || winner.partylist_label }}
+                    </p>
+                </div>
             </div>
-
-            <p class="text-base font-bold leading-snug" style="color: hsl(240 10% 3.9%);">
-                {{ winner.candidate_name }}
-            </p>
-            <p class="text-sm mt-1" style="color: hsl(240 3.8% 46.1%);">
-                {{ winner.partylist_name }}
-            </p>
         </div>
-
-        <div
-            class="border-t px-4 py-3 flex items-center justify-between"
-            style="border-color: hsl(240 5.9% 90%); background-color: hsl(240 4.8% 98%);"
-        >
-            <span class="text-xs font-medium" style="color: hsl(240 3.8% 46.1%);">Winning Votes</span>
-            <span class="text-xl font-bold tabular-nums" style="color: hsl(240 10% 3.9%);">
-                {{ winner.votes }}
-            </span>
-        </div>
-    </div>
+        <dl class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:px-5">
+            <dt class="text-sm font-medium text-slate-600">Winning votes</dt>
+            <dd class="text-base font-semibold text-slate-950 tabular-nums">
+                {{ winner.votes.toLocaleString() }}
+                <span v-if="winner.percentage != null" class="ml-1 text-sm font-medium text-blue-800">({{ winner.percentage }}%)</span>
+            </dd>
+        </dl>
+    </article>
 </template>

@@ -1,10 +1,12 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import AppLayout from '@/Layouts/AppLayout.vue';
 import GuestHeaderBrand from '@/Components/GuestHeaderBrand.vue';
 import Button from '@/Components/ui/Button.vue';
 import Select from '@/Components/ui/Select.vue';
 import MonitoringPositionCard from '@/Components/monitoring/MonitoringPositionCard.vue';
+import FinalResultsWinnerCard from '@/Components/monitoring/FinalResultsWinnerCard.vue';
 
 const props = defineProps({
     electionOptions: { type: Array, default: () => [] },
@@ -13,10 +15,16 @@ const props = defineProps({
     selectedElection: { type: Object, default: null },
     liveCountingActive: { type: Boolean, default: false },
     statusMessage: { type: String, default: '' },
+    standingsRevealed: { type: Boolean, default: false },
     positions: { type: Array, default: () => [] },
+    winners: { type: Array, default: () => [] },
+    tiedPositions: { type: Array, default: () => [] },
     participation: { type: Object, default: null },
     updatedAt: { type: String, default: '' },
 });
+
+const page = usePage();
+const isStudent = computed(() => page.props.auth?.user?.role === 'voter');
 
 const POLL_INTERVAL_MS = 10000;
 let pollTimer = null;
@@ -89,6 +97,9 @@ function refreshStandings() {
             'liveCountingActive',
             'statusMessage',
             'positions',
+            'winners',
+            'tiedPositions',
+            'standingsRevealed',
             'participation',
             'updatedAt',
             'electionOptions',
@@ -108,7 +119,7 @@ function stopPolling() {
 
 function startPolling() {
     stopPolling();
-    if (!props.hasActiveElections || !props.selectedElectionId) return;
+    if (!props.selectedElectionId || props.standingsRevealed) return;
     pollTimer = window.setInterval(refreshStandings, POLL_INTERVAL_MS);
 }
 
@@ -121,7 +132,7 @@ onUnmounted(() => {
 });
 
 watch(
-    () => [props.selectedElectionId, props.hasActiveElections],
+    () => [props.selectedElectionId, props.standingsRevealed],
     () => {
         positionFilter.value = 'all';
         startPolling();
@@ -132,8 +143,12 @@ watch(
 <template>
     <Head title="Live Standing" />
 
-    <div class="guest-shell min-h-screen" style="background: linear-gradient(180deg, hsl(221 83% 98%) 0%, hsl(0 0% 100%) 28%, hsl(43 40% 98%) 100%);">
-        <header class="guest-header">
+    <component :is="isStudent ? AppLayout : 'div'" :class="!isStudent ? 'guest-shell min-h-screen bg-slate-50' : undefined">
+        <template v-if="isStudent" #header>
+            <h1 class="text-base font-semibold text-slate-950">Live Standing</h1>
+        </template>
+
+        <header v-if="!isStudent" class="guest-header">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="min-h-16 flex items-center justify-between gap-3 py-1.5">
                     <GuestHeaderBrand />
@@ -156,28 +171,28 @@ watch(
             </div>
         </header>
 
-        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+        <component :is="isStudent ? 'div' : 'main'" class="mx-auto w-full max-w-7xl space-y-5"
+            :class="isStudent ? 'pb-6' : 'px-4 py-6 sm:px-6 sm:py-8 lg:px-8'">
             <section
-                class="rounded-xl border overflow-hidden"
-                style="border-color: hsl(240 5.9% 90%); background: linear-gradient(135deg, hsl(221 83% 98%) 0%, #fff 55%, hsl(43 60% 97%) 100%);"
+                class="overflow-hidden rounded-xl border border-slate-200 bg-linear-to-br from-blue-50 via-white to-amber-50/50 shadow-sm"
             >
                 <div class="px-5 py-6 sm:px-7 sm:py-7">
                     <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
                         <div class="space-y-2">
-                            <p class="text-xs font-semibold uppercase tracking-[0.14em]" style="color: hsl(221 83% 40%);">
+                            <p class="text-xs font-semibold uppercase tracking-widest text-blue-800">
                                 Public live board
                             </p>
-                            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight" style="color: hsl(240 10% 3.9%);">
+                            <h1 class="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
                                 Live Standing
                             </h1>
-                            <p class="text-sm max-w-xl" style="color: hsl(240 3.8% 46.1%);">
-                                Follow candidate standings as votes come in. This page refreshes automatically every 10 seconds.
+                            <p class="max-w-xl text-sm text-slate-600">
+                                Follow the live tally. Candidate names are revealed after voting closes.
                             </p>
                         </div>
 
                         <div
                             v-if="electionOptions.length > 0"
-                            class="w-full lg:w-80"
+                            class="w-full shrink-0 rounded-xl bg-white p-3.5 text-slate-900 lg:w-72"
                         >
                             <p class="text-xs font-medium mb-1.5" style="color: hsl(240 3.8% 46.1%);">Election</p>
                             <Select
@@ -186,13 +201,6 @@ watch(
                                 :options="electionOptions"
                                 placeholder="Select election"
                             />
-                            <p
-                                v-if="!hasActiveElections"
-                                class="text-xs mt-2"
-                                style="color: hsl(240 3.8% 46.1%);"
-                            >
-                                Ended elections are listed for reference and cannot be selected.
-                            </p>
                         </div>
                     </div>
                 </div>
@@ -216,7 +224,7 @@ watch(
                     {{ statusMessage }}
                 </p>
                 <p
-                    v-if="hasActiveElections && updatedAt"
+                    v-if="liveCountingActive && updatedAt"
                     class="text-xs ml-auto"
                     style="color: hsl(240 3.8% 46.1%);"
                 >
@@ -224,16 +232,16 @@ watch(
                 </p>
             </div>
 
-            <template v-if="!hasActiveElections">
+            <template v-if="!selectedElection">
                 <div
                     class="rounded-xl border px-5 py-16 text-center"
                     style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
                 >
                     <p class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">
-                        No active elections
+                        No elections available
                     </p>
                     <p class="text-sm mt-2 max-w-md mx-auto" style="color: hsl(240 3.8% 46.1%);">
-                        There is no election currently open for live standing. Ended elections appear in the dropdown as disabled and marked with (ended).
+                        Turnout and results will appear here when an election is available.
                     </p>
                 </div>
             </template>
@@ -243,8 +251,7 @@ watch(
                     <div
                         v-for="card in summaryCards"
                         :key="card.label"
-                        class="rounded-xl border px-4 py-3"
-                        style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
+                        class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
                     >
                         <p class="text-[11px] font-medium" style="color: hsl(240 3.8% 46.1%);">{{ card.label }}</p>
                         <p class="text-xl font-semibold mt-0.5 tabular-nums tracking-tight" style="color: hsl(240 10% 3.9%);">
@@ -254,16 +261,29 @@ watch(
                 </div>
 
                 <div
-                    class="rounded-xl border overflow-hidden"
+                    v-if="standingsRevealed && (winners.length || tiedPositions.length)"
+                    class="space-y-4"
+                >
+                    <h2 class="text-xl font-semibold tracking-tight text-slate-950">Winners by position</h2>
+                    <p v-if="tiedPositions.length" class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                        A tie for the final seat is unresolved in {{ tiedPositions.join(', ') }}.
+                    </p>
+                    <div v-if="winners.length" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
+                        <FinalResultsWinnerCard v-for="winner in winners" :key="winner.candidate_id" :winner="winner" />
+                    </div>
+                </div>
+
+                <div
+                    class="overflow-hidden rounded-2xl border shadow-sm"
                     style="background-color: hsl(0 0% 100%); border-color: hsl(240 5.9% 90%);"
                 >
                     <div class="px-4 sm:px-5 py-4 border-b flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" style="border-color: hsl(240 5.9% 90%);">
                         <div>
                             <h2 class="text-base font-semibold" style="color: hsl(240 10% 3.9%);">
-                                {{ selectedElection.title }}
+                                {{ standingsRevealed ? 'Full vote tally' : selectedElection.title }}
                             </h2>
                             <p class="text-xs mt-0.5" style="color: hsl(240 3.8% 46.1%);">
-                                {{ selectedElection.voting_period }}
+                                {{ standingsRevealed ? selectedElection.title : selectedElection.voting_period }}
                             </p>
                         </div>
                         <div class="w-full sm:w-52">
@@ -293,11 +313,12 @@ watch(
                                 v-for="position in filteredPositions"
                                 :key="position.id"
                                 :position="position"
+                                :anonymous="!standingsRevealed"
                             />
                         </div>
                     </div>
                 </div>
             </template>
-        </main>
-    </div>
+        </component>
+    </component>
 </template>

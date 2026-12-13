@@ -85,7 +85,7 @@ class OfficialStudentVerification
         return null;
     }
 
-    private function programNamesMatch(?string $official, ?string $entered): bool
+    public function programNamesMatch(?string $official, ?string $entered): bool
     {
         if (! filled($official) || ! filled($entered)) {
             return false;
@@ -104,7 +104,7 @@ class OfficialStudentVerification
         return $normalize($official) === $normalize($entered);
     }
 
-    private function yearLevelKey(string $value): string
+    public function yearLevelKey(string $value): string
     {
         $value = mb_strtolower(trim($value));
         $value = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $value) ?? $value;
@@ -115,6 +115,8 @@ class OfficialStudentVerification
             '2' => '2', '2nd' => '2', 'second' => '2',
             '3' => '3', '3rd' => '3', 'third' => '3',
             '4' => '4', '4th' => '4', 'fourth' => '4',
+            '5' => '5', '5th' => '5', 'fifth' => '5',
+            '6' => '6', '6th' => '6', 'sixth' => '6',
         ];
         $parts = preg_split('/\s+/u', $value, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if (isset($parts[0]) && isset($ordinal[$parts[0]]) && in_array($parts[1] ?? '', ['year', 'yr', 'years'], true)) {

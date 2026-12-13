@@ -103,6 +103,8 @@ class ElectionReportService
             abort(404, 'Unknown report type.');
         }
 
+        abort_if($this->standingsArePrivate($election, $type), 403, 'Candidate results are available after voting closes.');
+
         [$from, $to] = $this->normalizeDateRange($dateFrom, $dateTo);
         $meta = self::TYPES[$type];
         $payload = match ($type) {
@@ -185,7 +187,7 @@ class ElectionReportService
         ?string $dateTo = null,
         array $filters = [],
     ): bool {
-        if (! array_key_exists($type, self::TYPES)) {
+        if (! array_key_exists($type, self::TYPES) || $this->standingsArePrivate($election, $type)) {
             return false;
         }
 
@@ -222,11 +224,12 @@ class ElectionReportService
         $registrationTotal = User::query()->where('role', 'voter')->count();
         $notRegisteredTotal = $this->officialStudentsNotRegisteredCount();
 
+        $revealed = $election->canRevealStandings();
         $availability = [
-            'election_results' => $totalVotes > 0 || $candidates > 0,
-            'vote_tally' => $candidates > 0,
+            'election_results' => $revealed && ($totalVotes > 0 || $candidates > 0),
+            'vote_tally' => $revealed && $candidates > 0,
             'turnout' => $participation['eligible_voters'] > 0 || $participation['ballots_cast'] > 0,
-            'partylist_performance' => $candidates > 0,
+            'partylist_performance' => $revealed && $candidates > 0,
             'non_voters' => $nonVoters > 0,
             'students_who_voted' => $participation['ballots_cast'] > 0,
             'ballot_receipts' => $receipts > 0,
@@ -258,6 +261,11 @@ class ElectionReportService
             ],
             'availability' => $availability,
         ];
+    }
+
+    private function standingsArePrivate(Election $election, string $type): bool
+    {
+        return ! $election->canRevealStandings() && in_array($type, ['election_results', 'vote_tally', 'partylist_performance'], true);
     }
 
     public function excelSheets(array $report): array
@@ -385,25 +393,14 @@ class ElectionReportService
         $positions = $this->positionStandings($election, $from, $to);
         $winners = $election->votingPhase() === 'closed'
             ? collect($positions)
-                ->filter(fn (array $position) => ($position['total_votes'] ?? 0) > 0)
-                ->map(function (array $position) {
-                    $winner = collect($position['candidates'])
-                        ->first(fn (array $candidate) => ($candidate['show_trophy'] ?? false)
-                            || (($candidate['is_leader'] ?? false) && ($candidate['votes'] ?? 0) > 0));
-
-                    if (! $winner) {
-                        return null;
-                    }
-
-                    return [
+                ->flatMap(fn (array $position) => \App\Support\PositionWinners::fromStandings($position)
+                    ->map(fn (array $winner) => [
                         'position' => $position['name'],
                         'candidate' => $winner['name'],
                         'partylist' => $winner['partylist_label'],
                         'votes' => $winner['votes'],
                         'percentage' => $winner['percentage'],
-                    ];
-                })
-                ->filter()
+                    ]))
                 ->values()
                 ->all()
             : [];
@@ -808,7 +805,7 @@ class ElectionReportService
 
         $candidates = Candidate::query()
             ->where('election_id', $election->id)
-            ->with(['position:id,name,sort_order', 'partylist:id,name,acronym'])
+            ->with(['position', 'partylist:id,name,acronym'])
             ->get()
             ->groupBy('position_id');
 
@@ -862,6 +859,7 @@ class ElectionReportService
                     'id' => (int) $positionId,
                     'name' => $positionName,
                     'sort_order' => $sortOrder,
+                    'seats' => $position?->seats ?? 1,
                     'total_votes' => $totalVotes,
                     'candidates' => $rows->values()->all(),
                 ];

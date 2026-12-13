@@ -61,8 +61,7 @@ class CandidateController extends Controller
 
         Candidate::create($validated);
 
-        return redirect()->route('candidates')
-            ->with('success', 'Candidate added successfully.');
+        return redirect()->route('candidates.create');
     }
 
     public function update(Request $request, Candidate $candidate): RedirectResponse
@@ -214,7 +213,7 @@ class CandidateController extends Controller
             ],
             'partylist_id'  => 'nullable|exists:partylists,id',
             'platform'      => 'nullable|string|max:2000',
-            'photo'         => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'photo'         => 'nullable|image|mimes:jpg,jpeg,png,webp|max:25600',
         ]);
     }
 
